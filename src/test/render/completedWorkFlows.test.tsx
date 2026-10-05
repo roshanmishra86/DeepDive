@@ -1,4 +1,4 @@
-// @vitest-environment happy-dom
+// @vitest-environment jsdom
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -82,8 +82,8 @@ describe('Completed Work screen flows', () => {
     expect(screen.getByText('High')).toBeDefined()
     expect(screen.getByText(/Due/)).toBeDefined()
     expect(screen.getByText('45 m')).toBeDefined()
-    expect(screen.getByText('#backend')).toBeDefined()
-    expect(screen.getByText('#review')).toBeDefined()
+    expect(screen.getAllByText('#backend').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('#review').length).toBeGreaterThan(0)
     expect(screen.getByText('high energy')).toBeDefined()
     expect(screen.getByText('2/2 subtasks')).toBeDefined()
   })

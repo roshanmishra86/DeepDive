@@ -245,7 +245,15 @@ export const useTasksStore = create<TasksState>()((set, get) => {
     restoreTask: async (id) => {
       const archived = get().archivedTasks.find((t) => t.id === id)
       if (archived) {
-        return await get().unarchiveTask(id)
+        const unarchived = await get().unarchiveTask(id)
+        if (unarchived) {
+          const restoredTask = get().tasks.find((t) => t.id === id)
+          if (restoredTask && restoredTask.done) {
+            await get().toggleDone(id)
+          }
+          return true
+        }
+        return false
       }
       const active = get().tasks.find((t) => t.id === id)
       if (active && active.done) {
