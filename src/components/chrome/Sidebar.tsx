@@ -9,6 +9,7 @@ import { Clock } from '@phosphor-icons/react/dist/csr/Clock'
 import { CalendarBlank } from '@phosphor-icons/react/dist/csr/CalendarBlank'
 import { Cards } from '@phosphor-icons/react/dist/csr/Cards'
 import { ListChecks } from '@phosphor-icons/react/dist/csr/ListChecks'
+import { CheckCircle } from '@phosphor-icons/react/dist/csr/CheckCircle'
 import { Archive } from '@phosphor-icons/react/dist/csr/Archive'
 import { MusicNotes } from '@phosphor-icons/react/dist/csr/MusicNotes'
 import { Gear } from '@phosphor-icons/react/dist/csr/Gear'
@@ -32,6 +33,11 @@ const NAV_ITEMS: { view: View; label: string; icon: ReactElement }[] = [
     view: 'todo',
     label: 'TODO',
     icon: <ListChecks size={14} />,
+  },
+  {
+    view: 'completed',
+    label: 'Completed',
+    icon: <CheckCircle size={14} />,
   },
   {
     view: 'templates',

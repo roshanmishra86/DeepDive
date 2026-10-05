@@ -13,6 +13,9 @@ import {
   formatPriorityDueDate,
   filterWeeklyPriorities,
   sortWeeklyPriorities,
+  previousWeekDays,
+  getPreviousWeekUnfinishedWork,
+  getImportableTodoTasks,
 } from './weekPlan'
 
 /**
@@ -709,6 +712,12 @@ describe('weekPlan', () => {
         const result = filterWeeklyPriorities([t1], days)
         expect(result).toHaveLength(0)
       })
+
+      it('excludes completed tasks by default and includes when includeDone is true', () => {
+        const t1 = makeTask(1, { dueAt: '2026-09-28T17:00:00.000Z', done: true })
+        expect(filterWeeklyPriorities([t1], days)).toHaveLength(0)
+        expect(filterWeeklyPriorities([t1], days, undefined, { includeDone: true })).toHaveLength(1)
+      })
     })
 
     describe('sortWeeklyPriorities', () => {
@@ -730,6 +739,99 @@ describe('weekPlan', () => {
 
         const sorted = sortWeeklyPriorities([tMed, tLow, tHigh], days)
         expect(sorted.map((t) => t.id)).toEqual([2, 1, 3])
+      })
+    })
+
+    describe('previousWeekDays', () => {
+      it('returns the seven day keys of the week before anchorMonday', () => {
+        const anchor = new Date(2026, 8, 28) // Sep 28, 2026 (Monday)
+        const prev = previousWeekDays(anchor)
+        expect(prev).toEqual([
+          '2026-09-21',
+          '2026-09-22',
+          '2026-09-23',
+          '2026-09-24',
+          '2026-09-25',
+          '2026-09-26',
+          '2026-09-27',
+        ])
+      })
+    })
+
+    describe('getPreviousWeekUnfinishedWork', () => {
+      const prevDays = [
+        '2026-09-21',
+        '2026-09-22',
+        '2026-09-23',
+        '2026-09-24',
+        '2026-09-25',
+        '2026-09-26',
+        '2026-09-27',
+      ]
+
+      it('collects incomplete non-break blocks and ignores completed or break blocks', () => {
+        const b1 = makeBlock(1, { day: '2026-09-22', kind: 'deep', completed: false })
+        const b2 = makeBlock(2, { day: '2026-09-23', kind: 'shallow', completed: true })
+        const b3 = makeBlock(3, { day: '2026-09-25', kind: 'break', completed: false })
+        const b4 = makeBlock(4, { day: '2026-09-28', kind: 'deep', completed: false }) // Outside previous week
+
+        const blocksByDay = {
+          '2026-09-22': [b1],
+          '2026-09-23': [b2],
+          '2026-09-25': [b3],
+          '2026-09-28': [b4],
+        }
+
+        const result = getPreviousWeekUnfinishedWork({ blocksByDay, tasks: [], prevDays })
+        expect(result.blocks.map((b) => b.id)).toEqual([1])
+        expect(result.priorities).toHaveLength(0)
+        expect(result.totalCount).toBe(1)
+      })
+
+      it('collects incomplete weekly priorities and excludes archived/done tasks', () => {
+        const t1 = makeTask(1, { dueAt: '2026-09-24T17:00:00.000Z', done: false })
+        const t2 = makeTask(2, { dueAt: '2026-09-25T17:00:00.000Z', done: true }) // Completed
+        const t3 = makeTask(3, { dueAt: '2026-09-26T17:00:00.000Z', archived: true }) // Archived
+        const t4 = makeTask(4, { tags: ['weekly-priority'], dueAt: null, done: false, createdAt: '2026-09-22T10:00:00.000Z' })
+        const t5 = makeTask(5, { dueAt: '2026-09-29T17:00:00.000Z', done: false }) // Outside previous week
+
+        const result = getPreviousWeekUnfinishedWork({
+          blocksByDay: {},
+          tasks: [t1, t2, t3, t4, t5],
+          prevDays,
+        })
+
+        expect(result.priorities.map((t) => t.id)).toEqual([1, 4])
+        expect(result.blocks).toHaveLength(0)
+        expect(result.totalCount).toBe(2)
+      })
+
+      it('avoids double-counting tasks linked to incomplete blocks', () => {
+        const b1 = makeBlock(1, { day: '2026-09-22', kind: 'deep', completed: false, taskId: 10 })
+        const tLinked = makeTask(10, { dueAt: '2026-09-22T17:00:00.000Z', done: false })
+        const tSeparate = makeTask(11, { dueAt: '2026-09-23T17:00:00.000Z', done: false })
+
+        const result = getPreviousWeekUnfinishedWork({
+          blocksByDay: { '2026-09-22': [b1] },
+          tasks: [tLinked, tSeparate],
+          prevDays,
+        })
+
+        expect(result.blocks.map((b) => b.id)).toEqual([1])
+        expect(result.priorities.map((t) => t.id)).toEqual([11])
+        expect(result.totalCount).toBe(2)
+      })
+    })
+
+    describe('getImportableTodoTasks', () => {
+      it('returns incomplete tasks from TODO excluding tasks already in weekly priorities', () => {
+        const t1 = makeTask(1, { title: 'Todo 1', done: false, archived: false })
+        const t2 = makeTask(2, { title: 'Todo 2', done: true, archived: false }) // Done
+        const t3 = makeTask(3, { title: 'Todo 3', done: false, archived: true }) // Archived
+        const t4 = makeTask(4, { title: 'Priority 1', done: false, archived: false }) // Already a priority
+
+        const importable = getImportableTodoTasks([t1, t2, t3, t4], [t4])
+        expect(importable.map((t) => t.id)).toEqual([1])
       })
     })
   })

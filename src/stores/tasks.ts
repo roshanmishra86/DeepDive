@@ -58,6 +58,7 @@ interface TasksState {
   toggleImportant: (id: number) => Promise<void>
   toggleUrgent: (id: number) => Promise<void>
   toggleDone: (id: number, nowIso?: string) => Promise<void>
+  restoreTask: (id: number) => Promise<boolean>
   removeTask: (id: number) => Promise<void>
   archiveTask: (id: number, archivedAt: string) => Promise<boolean>
   unarchiveTask: (id: number) => Promise<boolean>
@@ -241,14 +242,31 @@ export const useTasksStore = create<TasksState>()((set, get) => {
       }
     },
 
+    restoreTask: async (id) => {
+      const archived = get().archivedTasks.find((t) => t.id === id)
+      if (archived) {
+        return await get().unarchiveTask(id)
+      }
+      const active = get().tasks.find((t) => t.id === id)
+      if (active && active.done) {
+        await get().toggleDone(id)
+        return true
+      }
+      return false
+    },
+
     removeTask: async (id) => {
       const previous = get().tasks
-      set({ tasks: previous.filter((task) => task.id !== id) })
+      const prevArchived = get().archivedTasks
+      set({
+        tasks: previous.filter((task) => task.id !== id),
+        archivedTasks: prevArchived.filter((task) => task.id !== id),
+      })
       if (!persistenceDriver) return
       try {
         await tasksRepo.deleteTask(persistenceDriver, id)
       } catch (err) {
-        set({ tasks: previous, error: messageFor(err, 'Delete failed') })
+        set({ tasks: previous, archivedTasks: prevArchived, error: messageFor(err, 'Delete failed') })
       }
     },
 

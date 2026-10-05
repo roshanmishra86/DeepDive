@@ -259,3 +259,14 @@ export async function reorderTasksAtomic(
   )
   await driver.transaction(statements)
 }
+
+export async function listCompletedTasks(driver: SqlDriver): Promise<Task[]> {
+  const rows = await driver.select<TaskRow>(
+    `SELECT * FROM task
+     WHERE done = 1 OR archived = 1
+     ORDER BY COALESCE(completed_at, archived_at, created_at) DESC, id DESC`,
+    []
+  )
+  return rows.map(rowToTask)
+}
+

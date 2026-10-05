@@ -6,7 +6,7 @@ import { flushSaveParticipant, hasSaveParticipant } from '../lib/saveCoordinator
 
 // 'todo' is the Eisenhower backlog (formerly the 'week' view); 'week' is the
 // Mon–Sun calendar of real time blocks.
-export type View = 'today' | 'todo' | 'week' | 'templates' | 'archive' | 'library'
+export type View = 'today' | 'todo' | 'week' | 'completed' | 'templates' | 'archive' | 'library'
 export type TimerStyle = 'ring' | 'numeric' | 'bar'
 export type RepeatStyle = 'chip' | 'icon' | 'none'
 export type PlanTarget =

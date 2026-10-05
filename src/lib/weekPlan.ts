@@ -366,8 +366,10 @@ export function formatPriorityDueDate(dueAt: string | null | undefined): string 
 export function filterWeeklyPriorities(
   tasks: Task[],
   days: string[],
-  blocksByDay?: Record<string, DayBlock[]>
+  blocksByDay?: Record<string, DayBlock[]>,
+  options?: { includeDone?: boolean }
 ): Task[] {
+  const includeDone = options?.includeDone ?? false
   const daySet = new Set(days)
   const scheduledTaskIds = new Set<number>()
   if (blocksByDay) {
@@ -380,6 +382,7 @@ export function filterWeeklyPriorities(
 
   return tasks.filter((t) => {
     if (t.archived) return false
+    if (!includeDone && t.done) return false
     const dueDay = t.dueAt ? decomposeDueAt(t.dueAt).date : null
     if (dueDay && daySet.has(dueDay)) return true
     if (scheduledTaskIds.has(t.id)) return true
@@ -412,5 +415,85 @@ export function sortWeeklyPriorities(tasks: Task[], days: string[]): Task[] {
     if (a.sort !== b.sort) return a.sort - b.sort
     return a.id - b.id
   })
+}
+
+/**
+ * Returns the seven day keys of the previous week relative to the given anchor Monday.
+ */
+export function previousWeekDays(anchorMonday: Date): string[] {
+  return weekDays(addDays(anchorMonday, -7))
+}
+
+/**
+ * Represents unfinished work from the previous week.
+ */
+export interface PreviousWeekUnfinishedWork {
+  blocks: DayBlock[]
+  priorities: Task[]
+  totalCount: number
+}
+
+/**
+ * Identifies unfinished work from the previous week.
+ *
+ * Blocks: any non-break blocks on previous week days where !completed.
+ * Priorities: any non-archived, non-done tasks with dueAt in previous week or
+ * tagged 'weekly-priority' for previous week (excluding any task already linked
+ * to one of the incomplete blocks to prevent double-counting).
+ */
+export function getPreviousWeekUnfinishedWork(args: {
+  blocksByDay: Record<string, DayBlock[]>
+  tasks: Task[]
+  prevDays: string[]
+}): PreviousWeekUnfinishedWork {
+  const { blocksByDay, tasks, prevDays } = args
+  const prevDaySet = new Set(prevDays)
+
+  const blocks: DayBlock[] = []
+  for (const day of prevDays) {
+    const dayBlocks = blocksByDay[day] ?? []
+    for (const b of dayBlocks) {
+      if (!b.completed && b.kind !== 'break') {
+        blocks.push(b)
+      }
+    }
+  }
+
+  const linkedTaskIdsInBlocks = new Set(
+    blocks.map((b) => b.taskId).filter((id): id is number => id !== null)
+  )
+
+  const priorities = tasks.filter((t) => {
+    if (t.archived || t.done) return false
+    if (linkedTaskIdsInBlocks.has(t.id)) return false
+
+    const dueDay = t.dueAt ? decomposeDueAt(t.dueAt).date : null
+    if (dueDay && prevDaySet.has(dueDay)) return true
+    if (t.tags && t.tags.includes('weekly-priority')) {
+      if (dueDay && prevDaySet.has(dueDay)) return true
+      if (!dueDay && t.createdAt) {
+        const createdDay = toDayKey(new Date(t.createdAt))
+        if (prevDaySet.has(createdDay) || createdDay <= prevDays[prevDays.length - 1]) return true
+      } else if (!dueDay) {
+        return true
+      }
+    }
+    return false
+  })
+
+  return {
+    blocks,
+    priorities,
+    totalCount: blocks.length + priorities.length,
+  }
+}
+
+/**
+ * Returns tasks that are eligible to be imported into weekly priorities
+ * (i.e. not archived, not completed, and not already active in current week priorities).
+ */
+export function getImportableTodoTasks(tasks: Task[], currentPriorities: Task[]): Task[] {
+  const priorityIds = new Set(currentPriorities.map((p) => p.id))
+  return tasks.filter((t) => !t.archived && !t.done && !t.completedAt && !priorityIds.has(t.id))
 }
 

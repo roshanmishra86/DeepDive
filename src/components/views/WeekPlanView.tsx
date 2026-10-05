@@ -8,9 +8,12 @@ import {
   weekStats,
   allocationByKind,
   sortDayBlocks,
+  previousWeekDays,
+  getPreviousWeekUnfinishedWork,
   type WeekGroupBy,
 } from '../../lib/weekPlan'
 import { startOfWeek, addDays, fromDayKey, toDayKey } from '../../lib/time'
+import { composeDueAt, decomposeDueAt } from '../../lib/todo'
 import { nextFreeStart } from '../../lib/today'
 import type { Task } from '../../db/types'
 import { WeekStatsRow } from '../weekplan/WeekStatsRow'
@@ -18,6 +21,7 @@ import { WeekDatePicker } from '../weekplan/WeekDatePicker'
 import { WeekDayColumn } from '../weekplan/WeekDayColumn'
 import { WeekAllocationDonut } from '../weekplan/WeekAllocationDonut'
 import { WeeklyPriorities } from '../weekplan/WeeklyPriorities'
+import { WeekRolloverModal } from '../weekplan/WeekRolloverModal'
 import { BlockComposer } from '../today/BlockComposer'
 import { Plus } from '@phosphor-icons/react/dist/csr/Plus'
 import { Clock } from '@phosphor-icons/react/dist/csr/Clock'
@@ -54,8 +58,69 @@ export function WeekPlanView() {
   const ensureDays = useBlocksStore((s) => s.ensureDays)
   const moveToDay = useBlocksStore((s) => s.moveToDay)
   const tasks = useTasksStore((s) => s.tasks)
+  const editTask = useTasksStore((s) => s.editTask)
 
   const days = useMemo(() => weekDays(anchorMonday), [anchorMonday])
+  const currentWeekMonday = useMemo(() => startOfWeek(fromDayKey(currentDay)), [currentDay])
+  const prevWeekDays = useMemo(() => previousWeekDays(currentWeekMonday), [currentWeekMonday])
+
+  // Ensure previous week's blocks are loaded for unfinished work check
+  useEffect(() => {
+    void ensureDays(prevWeekDays)
+  }, [prevWeekDays, ensureDays])
+
+  const previousUnfinished = useMemo(
+    () => getPreviousWeekUnfinishedWork({ blocksByDay, tasks, prevDays: prevWeekDays }),
+    [blocksByDay, tasks, prevWeekDays]
+  )
+
+  const [promptDismissedWeek, setPromptDismissedWeek] = useState<string | null>(null)
+  const [manualRolloverOpen, setManualRolloverOpen] = useState(false)
+
+  const currentWeekKey = toDayKey(currentWeekMonday)
+  const isCurrentWeek = toDayKey(anchorMonday) === currentWeekKey
+  const storageKey = `deepdive:week-rollover-prompted:${currentWeekKey}`
+
+  const isPromptedForThisWeek =
+    promptDismissedWeek === currentWeekKey ||
+    (typeof window !== 'undefined' &&
+      typeof window.localStorage !== 'undefined' &&
+      window.localStorage.getItem(storageKey) === 'true')
+
+  const isRolloverModalOpen =
+    manualRolloverOpen || (isCurrentWeek && previousUnfinished.totalCount > 0 && !isPromptedForThisWeek)
+
+  const handleDismissRollover = () => {
+    setManualRolloverOpen(false)
+    setPromptDismissedWeek(currentWeekKey)
+    if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+      try {
+        window.localStorage.setItem(storageKey, 'true')
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  const handleConfirmRollover = async () => {
+    const targetDay = days.includes(currentDay) ? currentDay : days[0]
+
+    for (const block of previousUnfinished.blocks) {
+      await moveToDay({ blockId: block.id, fromDay: block.day, toDay: targetDay })
+      if (block.taskId !== null) {
+        const task = tasksById.get(block.taskId)
+        const existingTime = task?.dueAt ? decomposeDueAt(task.dueAt).time : '17:00'
+        await editTask(block.taskId, { dueAt: composeDueAt(targetDay, existingTime) })
+      }
+    }
+
+    for (const priority of previousUnfinished.priorities) {
+      const existingTime = priority.dueAt ? decomposeDueAt(priority.dueAt).time : '17:00'
+      await editTask(priority.id, { dueAt: composeDueAt(targetDay, existingTime) })
+    }
+
+    handleDismissRollover()
+  }
 
   // The canonical multi-day store owns block data; this effect only ensures
   // the seven days on screen are loaded, and re-runs whenever the anchor
@@ -143,6 +208,17 @@ export function WeekPlanView() {
               </button>
             </div>
           </div>
+          {previousUnfinished.totalCount > 0 && (
+            <button
+              type="button"
+              className="week-rollover-btn"
+              onClick={() => setManualRolloverOpen(true)}
+              aria-label="Import previous week unfinished work"
+            >
+              <Clock size={14} weight="bold" />
+              <span>Import last week ({previousUnfinished.totalCount})</span>
+            </button>
+          )}
           <button
             type="button"
             className="btn-accent week-new-block-btn"
@@ -276,6 +352,13 @@ export function WeekPlanView() {
           </div>
         </div>
       </div>
+
+      <WeekRolloverModal
+        isOpen={isRolloverModalOpen}
+        unfinishedWork={previousUnfinished}
+        onConfirm={handleConfirmRollover}
+        onDismiss={handleDismissRollover}
+      />
 
       {composerState.mode !== 'closed' && (
         <BlockComposer

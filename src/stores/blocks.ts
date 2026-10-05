@@ -6,6 +6,7 @@ import * as tasksRepo from '../db/repos/tasks'
 import { nudge, moveBlockTo as moveBlockToPure, sortBlocks, nextFreeStart, shiftFrom } from '../lib/today'
 import { addDays, fromDayKey, toDayKey } from '../lib/time'
 import { useTimerStore, onTimerFocusTick } from './timer'
+import { useTasksStore } from './tasks'
 
 /**
  * Canonical multi-day block store, keyed by day. Hydrates from the database
@@ -487,11 +488,27 @@ export const useBlocksStore = create<BlocksState>()((set, get) => {
       const newCompleted = !block.completed
       setDay(day, previous.map((b) => (b.id === id ? { ...b, completed: newCompleted } : b)))
 
+      // If linked to a task, keep task completion in sync
+      if (block.taskId !== null) {
+        const nowIso = new Date().toISOString()
+        const tasksState = useTasksStore.getState()
+        const existingTask = tasksState.tasks.find((t) => t.id === block.taskId)
+        if (existingTask && existingTask.done !== newCompleted) {
+          void tasksState.editTask(block.taskId, {
+            done: newCompleted,
+            completedAt: newCompleted ? nowIso : null,
+          })
+        }
+      }
+
       // Persist to database if available
       if (persistenceDriver) {
         try {
           const driver = persistenceDriver
           await blocksRepo.setBlockCompleted(driver, id, newCompleted)
+          if (block.taskId !== null) {
+            await tasksRepo.setTaskDone(driver, block.taskId, newCompleted, newCompleted ? new Date().toISOString() : undefined)
+          }
         } catch (err) {
           set({ error: err instanceof Error ? err.message : 'Toggle failed' })
           console.error('Failed to persist completion toggle:', err)

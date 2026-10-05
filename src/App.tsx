@@ -24,6 +24,7 @@ import { SessionOverlay } from './components/chrome/SessionOverlay'
 import { InboxView } from './components/views/InboxView'
 import { TodoView } from './components/views/TodoView'
 import { WeekPlanView } from './components/views/WeekPlanView'
+import { CompletedView } from './components/views/CompletedView'
 import { TemplatesView } from './components/views/TemplatesView'
 import { ArchiveView } from './components/views/ArchiveView'
 import { LibraryView } from './components/views/LibraryView'
@@ -36,6 +37,7 @@ const VIEWS = {
   today: InboxView,
   todo: TodoView,
   week: WeekPlanView,
+  completed: CompletedView,
   templates: TemplatesView,
   archive: ArchiveView,
   library: LibraryView,

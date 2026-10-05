@@ -291,6 +291,21 @@ export function BlockComposer({ blockId, startMin: startMinProp, onDone, day: da
     onDone()
   }
 
+  const handleExportToTodo = async () => {
+    if (!block) return
+    if (block.taskId !== null) {
+      await editTask(block.taskId, { dueAt: null })
+      await removeBlock(day, block.id)
+    } else {
+      await addTask({
+        title: resolveBlockTitle(draft.title, draft.kind),
+        estimateMin: draft.durationMin,
+      })
+      await removeBlock(day, block.id)
+    }
+    onDone()
+  }
+
   const handleShorten = () => {
     if (shutdownMin === null) return
     const check = checkShutdown(draft.startMin, draft.durationMin, shutdownMin)
@@ -624,6 +639,16 @@ export function BlockComposer({ blockId, startMin: startMinProp, onDone, day: da
               {block && (
                 <button type="button" className="composer-delete-btn" onClick={handleDelete}>
                   Delete
+                </button>
+              )}
+              {block && (
+                <button
+                  type="button"
+                  className="composer-export-btn"
+                  onClick={() => void handleExportToTodo()}
+                  title="Move this block to TODO backlog"
+                >
+                  Export to TODO
                 </button>
               )}
               <button type="button" className="btn-secondary" onClick={onDone}>

@@ -2,12 +2,14 @@ import { useState, useMemo, useRef, useEffect } from 'react'
 import type { Task, TaskPriority } from '../../db/types'
 import { useTasksStore } from '../../stores/tasks'
 import { useBlocksStore } from '../../stores/blocks'
+import { useAppStore } from '../../stores/app'
 import {
   filterWeeklyPriorities,
   sortWeeklyPriorities,
   getTaskWeeklyStatus,
   getNextWeeklyStatus,
   formatPriorityDueDate,
+  getImportableTodoTasks,
   type WeeklyPriorityStatus,
 } from '../../lib/weekPlan'
 import { composeDueAt, decomposeDueAt } from '../../lib/todo'
@@ -25,6 +27,11 @@ import { DotsThree } from '@phosphor-icons/react/dist/csr/DotsThree'
 import { Plus } from '@phosphor-icons/react/dist/csr/Plus'
 import { Trash } from '@phosphor-icons/react/dist/csr/Trash'
 import { Pencil } from '@phosphor-icons/react/dist/csr/Pencil'
+import { DownloadSimple } from '@phosphor-icons/react/dist/csr/DownloadSimple'
+import { UploadSimple } from '@phosphor-icons/react/dist/csr/UploadSimple'
+import { ArrowSquareOut } from '@phosphor-icons/react/dist/csr/ArrowSquareOut'
+import { WeekImportTodoModal } from './WeekImportTodoModal'
+import { WeekExportTodoModal } from './WeekExportTodoModal'
 
 export interface WeeklyPrioritiesProps {
   days: string[]
@@ -70,7 +77,8 @@ export function WeeklyPriorities({
   const [statusMenuTaskId, setStatusMenuTaskId] = useState<number | null>(null)
   const [actionMenuTaskId, setActionMenuTaskId] = useState<number | null>(null)
   const [dateMenuTaskId, setDateMenuTaskId] = useState<number | null>(null)
-  const [isImporting, setIsImporting] = useState(false)
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false)
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false)
 
   const menuContainerRef = useRef<HTMLDivElement>(null)
 
@@ -94,15 +102,55 @@ export function WeeklyPriorities({
     return () => document.removeEventListener('mousedown', handleOutsideClick)
   }, [])
 
+  const setView = useAppStore((s) => s.setView)
+
   const priorities = useMemo(() => {
     const filtered = filterWeeklyPriorities(tasks, days, blocksByDay)
     return sortWeeklyPriorities(filtered, days)
   }, [tasks, days, blocksByDay])
 
-  const existingImportableTasks = useMemo(() => {
-    const priorityIds = new Set(priorities.map((p) => p.id))
-    return tasks.filter((t) => !t.archived && !t.done && !priorityIds.has(t.id))
+  const completedPrioritiesCount = useMemo(() => {
+    const allMatching = filterWeeklyPriorities(tasks, days, blocksByDay, { includeDone: true })
+    return allMatching.filter((t) => t.done).length
+  }, [tasks, days, blocksByDay])
+
+  const importableTasks = useMemo(() => {
+    return getImportableTodoTasks(tasks, priorities)
   }, [tasks, priorities])
+
+  const existingImportableTasks = importableTasks
+
+  const handleImportTasks = async (taskIds: number[], targetDay: string) => {
+    for (const id of taskIds) {
+      const task = tasks.find((t) => t.id === id)
+      if (!task) continue
+      const dueAt = composeDueAt(targetDay, '17:00')
+      const existingTags = task.tags ?? []
+      const updatedTags = Array.from(new Set([...existingTags, 'weekly-priority']))
+      await editTask(id, { dueAt, tags: updatedTags })
+    }
+  }
+
+  const handleExportTasks = async (taskIds: number[]) => {
+    const idSet = new Set(taskIds)
+    for (const id of taskIds) {
+      const task = tasks.find((t) => t.id === id)
+      if (!task) continue
+      const cleanedTags = (task.tags ?? []).filter((t) => t !== 'weekly-priority')
+      await editTask(id, { dueAt: null, tags: cleanedTags })
+    }
+    for (const d of days) {
+      for (const b of blocksByDay[d] ?? []) {
+        if (b.taskId !== null && idSet.has(b.taskId)) {
+          await useBlocksStore.getState().editBlock(d, b.id, { taskId: null })
+        }
+      }
+    }
+  }
+
+  const handleExportSingleToTodo = async (taskId: number) => {
+    await handleExportTasks([taskId])
+  }
 
   const handleCreatePriority = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -182,14 +230,6 @@ export function WeeklyPriorities({
     await editTask(task.id, { dueAt: newDueAt })
   }
 
-  const handleImportTask = async (task: Task) => {
-    const dueAt = task.dueAt || composeDueAt(defaultDay, '17:00')
-    const existingTags = task.tags ?? []
-    const updatedTags = Array.from(new Set([...existingTags, 'weekly-priority']))
-    await editTask(task.id, { dueAt, tags: updatedTags })
-    setIsImporting(false)
-  }
-
   const handleReorder = async (index: number, direction: 'up' | 'down') => {
     const targetIndex = direction === 'up' ? index - 1 : index + 1
     if (targetIndex < 0 || targetIndex >= priorities.length) return
@@ -220,18 +260,50 @@ export function WeeklyPriorities({
           </div>
         </div>
 
-        <button
-          type="button"
-          className={`week-priorities-edit-btn${isEditing ? ' week-priorities-edit-btn-active' : ''}`}
-          onClick={() => {
-            setIsEditing(!isEditing)
-            setIsImporting(false)
-          }}
-          aria-label={isEditing ? 'Done editing priorities' : 'Edit priorities'}
-        >
-          <PencilSimple size={14} weight="bold" />
-          <span>{isEditing ? 'Done' : 'Edit priorities'}</span>
-        </button>
+        <div className="week-priorities-header-actions">
+          {completedPrioritiesCount > 0 && (
+            <button
+              type="button"
+              className="week-priorities-completed-badge"
+              onClick={() => setView('completed')}
+              title="View completed priorities in Completed Work"
+            >
+              <CheckCircle size={13} weight="fill" />
+              <span>{completedPrioritiesCount} completed ↗</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            className="week-priorities-import-btn"
+            onClick={() => setIsImportModalOpen(true)}
+            aria-label="Import from TODO"
+          >
+            <DownloadSimple size={14} weight="bold" />
+            <span>Import from TODO</span>
+          </button>
+
+          <button
+            type="button"
+            className="week-priorities-export-btn"
+            onClick={() => setIsExportModalOpen(true)}
+            aria-label="Export to TODO"
+            disabled={priorities.length === 0}
+          >
+            <UploadSimple size={14} weight="bold" />
+            <span>Export to TODO</span>
+          </button>
+
+          <button
+            type="button"
+            className={`week-priorities-edit-btn${isEditing ? ' week-priorities-edit-btn-active' : ''}`}
+            onClick={() => setIsEditing(!isEditing)}
+            aria-label={isEditing ? 'Done editing priorities' : 'Edit priorities'}
+          >
+            <PencilSimple size={14} weight="bold" />
+            <span>{isEditing ? 'Done' : 'Edit priorities'}</span>
+          </button>
+        </div>
       </div>
 
       <div className="week-priorities-list" role="list">
@@ -493,6 +565,18 @@ export function WeeklyPriorities({
                       >
                         <span>Cycle priority</span>
                       </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="week-priority-menu-item"
+                        onClick={() => {
+                          setActionMenuTaskId(null)
+                          void handleExportSingleToTodo(task.id)
+                        }}
+                      >
+                        <ArrowSquareOut size={13} />
+                        <span>Export to TODO</span>
+                      </button>
                       <div className="week-priority-menu-divider" />
                       <button
                         type="button"
@@ -616,38 +700,29 @@ export function WeeklyPriorities({
           <button
             type="button"
             className="week-priority-import-btn"
-            onClick={() => setIsImporting(!isImporting)}
+            onClick={() => setIsImportModalOpen(true)}
           >
             <Plus size={12} weight="bold" />
             <span>Select from existing tasks ({existingImportableTasks.length})</span>
           </button>
-
-          {isImporting && (
-            <div className="week-priority-import-modal">
-              <div className="week-priority-import-header">
-                Select an existing task to include as a weekly priority:
-              </div>
-              {existingImportableTasks.length === 0 ? (
-                <div className="week-priority-empty-sub">No other pending tasks available.</div>
-              ) : (
-                <div className="week-priority-import-list">
-                  {existingImportableTasks.slice(0, 8).map((task) => (
-                    <button
-                      key={task.id}
-                      type="button"
-                      className="week-priority-import-item"
-                      onClick={() => void handleImportTask(task)}
-                    >
-                      <span className="week-priority-import-title">{task.title}</span>
-                      <Plus size={12} />
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
         </div>
       )}
+
+      <WeekImportTodoModal
+        isOpen={isImportModalOpen}
+        onClose={() => setIsImportModalOpen(false)}
+        onImport={handleImportTasks}
+        importableTasks={importableTasks}
+        days={days}
+        defaultDay={defaultDay}
+      />
+
+      <WeekExportTodoModal
+        isOpen={isExportModalOpen}
+        onClose={() => setIsExportModalOpen(false)}
+        onExport={handleExportTasks}
+        priorities={priorities}
+      />
     </section>
   )
 }

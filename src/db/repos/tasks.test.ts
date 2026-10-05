@@ -142,4 +142,38 @@ describe('tasks repository', () => {
     const task = await tasks.getTask(driver, id)
     expect(task).toBeNull()
   })
+
+  it('lists all completed tasks regardless of whether active-done or archived', async () => {
+    const now = new Date('2026-10-05T10:00:00Z').toISOString()
+    const earlier = new Date('2026-10-05T09:00:00Z').toISOString()
+
+    // Task 1: Incomplete active task
+    await tasks.createTask(driver, {
+      title: 'Active incomplete',
+      createdAt: earlier,
+    })
+
+    // Task 2: Active completed task (done = true)
+    const id2 = await tasks.createTask(driver, {
+      title: 'Active completed',
+      createdAt: earlier,
+    })
+    await tasks.setTaskDone(driver, id2, true, earlier)
+
+    // Task 3: Archived task (done = true, archived = true)
+    const id3 = await tasks.createTask(driver, {
+      title: 'Archived completed',
+      createdAt: earlier,
+    })
+    await tasks.setTaskDone(driver, id3, true, earlier)
+    await tasks.archiveTask(driver, id3, now)
+
+    const completed = await tasks.listCompletedTasks(driver)
+    expect(completed).toHaveLength(2)
+    // Ordered by most recent completion / archive date first
+    expect(completed[0].id).toBe(id3)
+    expect(completed[0].title).toBe('Archived completed')
+    expect(completed[1].id).toBe(id2)
+    expect(completed[1].title).toBe('Active completed')
+  })
 })
