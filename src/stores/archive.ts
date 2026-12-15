@@ -73,11 +73,13 @@ export const useArchiveStore = create<ArchiveState>()((set, get) => ({
   error: null,
 
   hydrate: async (driver, today) => {
+    const currentRequestId = ++requestCounter
     persistenceDriver = driver
     set({ loading: true, error: null })
 
     try {
       if (!driver) {
+        if (currentRequestId !== requestCounter) return
         set({ loading: false })
         return
       }
@@ -134,6 +136,8 @@ export const useArchiveStore = create<ArchiveState>()((set, get) => ({
       // slot), and left `record` stale when the new selection was null.
       const record = selectedDay ? await archiveRepo.dayRecord(driver, selectedDay) : null
 
+      if (currentRequestId !== requestCounter) return
+
       set({
         year,
         month0,
@@ -147,6 +151,7 @@ export const useArchiveStore = create<ArchiveState>()((set, get) => ({
         loading: false,
       })
     } catch (err) {
+      if (currentRequestId !== requestCounter) return
       console.error('Failed to hydrate archive store:', err)
       set({ error: String(err), loading: false })
     }
@@ -193,6 +198,7 @@ export const useArchiveStore = create<ArchiveState>()((set, get) => ({
         loading: false,
       })
     } catch (err) {
+      if (currentRequestId !== requestCounter) return
       console.error('Failed to set archive month:', err)
       set({ error: String(err), loading: false })
     }
@@ -234,6 +240,7 @@ export const useArchiveStore = create<ArchiveState>()((set, get) => ({
 
       set({ selectedDay: day, record })
     } catch (err) {
+      if (currentRequestId !== requestCounter) return
       console.error('Failed to select archive day:', err)
       set({ error: String(err) })
     }

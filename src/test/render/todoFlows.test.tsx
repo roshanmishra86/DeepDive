@@ -153,16 +153,11 @@ describe('TodoView render flows', () => {
     render(<TodoView />)
 
     expect(screen.getByText('TODO')).toBeDefined()
-    expect(
-      screen.getByText(
-        'Everything you want to get done. Capture, organize, and turn them into action.'
-      )
-    ).toBeDefined()
-    expect(screen.getByPlaceholderText('Search tasks, projects, tags...')).toBeDefined()
+    expect(screen.getByPlaceholderText('Search tasks…')).toBeDefined()
     expect(screen.getByText('All tasks')).toBeDefined()
-    expect(screen.getByText('By priority')).toBeDefined()
-    expect(screen.getByText('By project')).toBeDefined()
-    expect(screen.getByText('Deadline')).toBeDefined()
+    expect(screen.getByRole('combobox', { name: 'Group by' })).toBeDefined()
+    expect(screen.getByRole('option', { name: 'Group: Project' })).toBeDefined()
+    expect(screen.getByRole('option', { name: 'Group: Deadline' })).toBeDefined()
     expect(screen.getByText('Board')).toBeDefined()
   })
 
@@ -188,7 +183,7 @@ describe('TodoView render flows', () => {
   it('filters tasks by search input', () => {
     render(<TodoView />)
 
-    const searchInput = screen.getByPlaceholderText('Search tasks, projects, tags...')
+    const searchInput = screen.getByPlaceholderText('Search tasks…')
     act(() => {
       fireEvent.change(searchInput, { target: { value: 'Agentic' } })
     })

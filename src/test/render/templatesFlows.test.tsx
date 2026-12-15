@@ -44,32 +44,19 @@ describe('TemplatesView render flows', () => {
       detail: null,
       loading: false,
       error: null,
-      activeCategoryFilter: 'all',
-      searchQuery: '',
     })
 
     // Hydrate in-memory templates
     await useTemplatesStore.getState().hydrate(null)
   })
 
-  it('renders Templates header, stats, template catalog, detail preview, and bottom cards', async () => {
+  it('renders Templates header, template catalog, and detail preview', async () => {
     const { container } = render(<TemplatesView />)
 
     // Header elements
     expect(screen.getByText('Templates')).toBeDefined()
-    expect(
-      screen.getByText(
-        'Build reusable task sets, routines, and starter lists you can drop into Today or TODO in one step.'
-      )
-    ).toBeDefined()
     expect(screen.getByRole('button', { name: /import from todo/i })).toBeDefined()
     expect(screen.getByRole('button', { name: /create new template/i })).toBeDefined()
-
-    // Stat cards
-    expect(screen.getByText('saved in your library')).toBeDefined()
-    expect(screen.getByText('recently applied')).toBeDefined()
-    expect(screen.getByText('auto-suggested templates')).toBeDefined()
-    expect(screen.getByText('pinned for quick access')).toBeDefined()
 
     // Template Catalog items within catalog pane
     const catalog = container.querySelector('.tpl-catalog-list')!
@@ -80,11 +67,7 @@ describe('TemplatesView render flows', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Deep work session prep' })).toBeDefined()
     expect(screen.getByText('Where to send tasks')).toBeDefined()
     expect(screen.getByText('Preview on apply')).toBeDefined()
-
-    // Bottom analytics
-    expect(screen.getByText('Recently used')).toBeDefined()
-    expect(screen.getByText('Template categories')).toBeDefined()
-    expect(screen.getByText('How templates help')).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Manage tags' })).toBeNull()
   })
 
   it('filters templates by category chips', async () => {

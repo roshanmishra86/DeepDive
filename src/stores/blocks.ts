@@ -7,6 +7,7 @@ import { nudge, moveBlockTo as moveBlockToPure, sortBlocks, nextFreeStart, shift
 import { addDays, fromDayKey, toDayKey } from '../lib/time'
 import { useTimerStore, onTimerFocusTick } from './timer'
 import { useTasksStore } from './tasks'
+import { registerSaveParticipant } from '../lib/saveCoordinator'
 
 /**
  * Canonical multi-day block store, keyed by day. Hydrates from the database
@@ -76,6 +77,7 @@ interface BlocksState {
       tags?: string[]
       dueAt?: string | null
       group?: InboxGroup
+      fromMin?: number
     }
   ) => Promise<number | null>
   setInboxGroup: (day: string, id: number, group: InboxGroup) => Promise<void>
@@ -83,7 +85,8 @@ interface BlocksState {
   stopFocusOnBlock: (day: string, id: number) => Promise<void>
   importTasksFromTodo: (
     day: string,
-    tasksToImport: Array<{ id: number; title: string; estimateMin?: number | null; tags?: string[]; energy?: EnergyLevel | null }>
+    tasksToImport: Array<{ id: number; title: string; estimateMin?: number | null; tags?: string[]; energy?: EnergyLevel | null }>,
+    fromMin?: number
   ) => Promise<void>
   rolloverUnfinishedToTodo: (day: string) => Promise<void>
   incrementLoggedSec: (day: string, blockId: number, addedSec: number) => void
@@ -97,6 +100,34 @@ interface BlocksState {
 // autoincrement counter catches up to it. See the Phase 4 defect list.
 let nextLocalId = -1
 let persistenceDriver: SqlDriver | null = null
+
+// Batch per-second focus ticks so SQLite isn't hit 3,600 times/hour.
+const LOGGED_SEC_FLUSH_THRESHOLD = 30
+const pendingLoggedSec = new Map<number, number>()
+
+async function flushPendingLoggedSec(): Promise<boolean> {
+  if (!persistenceDriver || pendingLoggedSec.size === 0) return true
+  const entries = Array.from(pendingLoggedSec.entries())
+  pendingLoggedSec.clear()
+  try {
+    await persistenceDriver.transaction(
+      entries.map(([blockId, addedSec]) => ({
+        sql: 'UPDATE day_block SET logged_sec = logged_sec + ? WHERE id = ?',
+        params: [addedSec, blockId],
+      }))
+    )
+    return true
+  } catch (err) {
+    // Re-queue unsaved seconds so a retry / exit barrier can still flush them.
+    for (const [blockId, addedSec] of entries) {
+      pendingLoggedSec.set(blockId, (pendingLoggedSec.get(blockId) ?? 0) + addedSec)
+    }
+    console.error('Failed to flush logged focus time:', err)
+    return false
+  }
+}
+
+registerSaveParticipant('blocks-logged-sec', flushPendingLoggedSec)
 
 // Every DayBlock field that editBlock is allowed to persist, i.e. every
 // field except the immutable/derived ones (id, day, sort). This is an
@@ -486,14 +517,19 @@ export const useBlocksStore = create<BlocksState>()((set, get) => {
       if (!block) return
 
       const newCompleted = !block.completed
+      const nowIso = new Date().toISOString()
       setDay(day, previous.map((b) => (b.id === id ? { ...b, completed: newCompleted } : b)))
 
-      // If linked to a task, keep task completion in sync
+      // Track whether the linked task was updated in the tasks store so we
+      // avoid a duplicate concurrent DB write and can revert cleanly on failure.
+      let syncedViaTaskStore = false
+      let previousTaskState: { done: boolean; completedAt: string | null } | null = null
       if (block.taskId !== null) {
-        const nowIso = new Date().toISOString()
         const tasksState = useTasksStore.getState()
         const existingTask = tasksState.tasks.find((t) => t.id === block.taskId)
         if (existingTask && existingTask.done !== newCompleted) {
+          previousTaskState = { done: existingTask.done, completedAt: existingTask.completedAt }
+          syncedViaTaskStore = true
           void tasksState.editTask(block.taskId, {
             done: newCompleted,
             completedAt: newCompleted ? nowIso : null,
@@ -506,14 +542,17 @@ export const useBlocksStore = create<BlocksState>()((set, get) => {
         try {
           const driver = persistenceDriver
           await blocksRepo.setBlockCompleted(driver, id, newCompleted)
-          if (block.taskId !== null) {
-            await tasksRepo.setTaskDone(driver, block.taskId, newCompleted, newCompleted ? new Date().toISOString() : undefined)
+          if (block.taskId !== null && !syncedViaTaskStore) {
+            await tasksRepo.setTaskDone(driver, block.taskId, newCompleted, newCompleted ? nowIso : undefined)
           }
         } catch (err) {
           set({ error: err instanceof Error ? err.message : 'Toggle failed' })
           console.error('Failed to persist completion toggle:', err)
-          // Revert optimistic update
+          // Revert optimistic update (including linked task if we flipped it)
           setDay(day, previous)
+          if (block.taskId !== null && previousTaskState) {
+            void useTasksStore.getState().editTask(block.taskId, previousTaskState)
+          }
         }
       }
     },
@@ -634,6 +673,7 @@ export const useBlocksStore = create<BlocksState>()((set, get) => {
       const estimateMin = input.estimateMin && input.estimateMin > 0 ? input.estimateMin : 30
       const group: InboxGroup = input.group ?? 'capture'
       const previous = get().blocksByDay[day] ?? []
+      const startMin = nextFreeStart(previous, input.fromMin ?? 9 * 60, estimateMin)
 
       const localId = nextLocalId--
       const localTaskId = nextLocalId--
@@ -644,7 +684,7 @@ export const useBlocksStore = create<BlocksState>()((set, get) => {
         subtaskId: null,
         title: input.title,
         kind: 'deep',
-        startMin: 0,
+        startMin,
         durationMin: estimateMin,
         pomodoros: 1,
         completed: false,
@@ -681,7 +721,7 @@ export const useBlocksStore = create<BlocksState>()((set, get) => {
           taskId,
           title: input.title,
           kind: 'deep',
-          startMin: 0,
+          startMin,
           durationMin: estimateMin,
           pomodoros: 1,
           sort: previous.length,
@@ -699,10 +739,39 @@ export const useBlocksStore = create<BlocksState>()((set, get) => {
             b.id === localId ? { ...b, id: realBlockId, taskId } : b
           )
         )
+        // Keep the tasks store in sync so TODO and RightRail see the new task immediately.
+        useTasksStore.setState((s) =>
+          s.tasks.some((t) => t.id === taskId)
+            ? s
+            : {
+                tasks: [
+                  ...s.tasks,
+                  {
+                    id: taskId,
+                    title: input.title,
+                    notes: '',
+                    important: false,
+                    urgent: false,
+                    priority: 'medium',
+                    dueAt: input.dueAt ?? null,
+                    estimateMin,
+                    done: false,
+                    createdAt,
+                    archived: false,
+                    sort: s.tasks.length,
+                    completedAt: null,
+                    archivedAt: null,
+                    tags: input.tags ?? [],
+                    energy: input.energy ?? null,
+                  },
+                ],
+              }
+        )
         return realBlockId
       } catch (err) {
         console.error('Failed to persist inbox task:', err)
-        setDay(day, previous)
+        set({ error: err instanceof Error ? err.message : 'Failed to save task' })
+        setDay(day, (get().blocksByDay[day] ?? []).filter((block) => block.id !== localId))
         return null
       }
     },
@@ -716,6 +785,8 @@ export const useBlocksStore = create<BlocksState>()((set, get) => {
           await blocksRepo.updateBlockInboxGroup(persistenceDriver, id, group)
         } catch (err) {
           console.error('Failed to update inbox group:', err)
+          set({ error: err instanceof Error ? err.message : 'Failed to update group' })
+          setDay(day, previous)
         }
       }
     },
@@ -738,31 +809,42 @@ export const useBlocksStore = create<BlocksState>()((set, get) => {
 
       void useTimerStore.getState().start({ ...target, inboxGroup: 'working' })
 
-      if (persistenceDriver) {
+      if (persistenceDriver && id > 0) {
         try {
-          await blocksRepo.updateBlockInboxGroup(persistenceDriver, id, 'working')
-          for (const b of previous) {
-            if (b.inboxGroup === 'working' && b.id !== id && b.id > 0) {
-              await blocksRepo.updateBlockInboxGroup(persistenceDriver, b.id, 'next')
-            }
-          }
+          const statements = [
+            { sql: 'UPDATE day_block SET inbox_group = ? WHERE id = ?', params: ['working', id] },
+            ...previous
+              .filter((b) => b.inboxGroup === 'working' && b.id !== id && b.id > 0)
+              .map((b) => ({
+                sql: 'UPDATE day_block SET inbox_group = ? WHERE id = ?',
+                params: ['next', b.id],
+              })),
+          ]
+          await persistenceDriver.transaction(statements)
         } catch (err) {
           console.error('Failed to persist focus start:', err)
+          set({ error: err instanceof Error ? err.message : 'Failed to start focus' })
+          setDay(day, previous)
         }
       }
     },
 
     stopFocusOnBlock: async (_day, _id) => {
       void useTimerStore.getState().pause()
+      await flushPendingLoggedSec()
     },
 
-    importTasksFromTodo: async (day, tasksToImport) => {
+    importTasksFromTodo: async (day, tasksToImport, fromMin) => {
       const previous = get().blocksByDay[day] ?? []
       const newBlocks: DayBlock[] = []
+      const scheduled = [...previous]
+      const anchorMin = fromMin ?? 9 * 60
 
       for (let i = 0; i < tasksToImport.length; i++) {
         const t = tasksToImport[i]
         const localId = nextLocalId--
+        const durationMin = t.estimateMin ?? 30
+        const startMin = nextFreeStart(scheduled, anchorMin, durationMin)
         const block: DayBlock = {
           id: localId,
           day,
@@ -770,8 +852,8 @@ export const useBlocksStore = create<BlocksState>()((set, get) => {
           subtaskId: null,
           title: t.title,
           kind: 'deep',
-          startMin: 0,
-          durationMin: t.estimateMin ?? 30,
+          startMin,
+          durationMin,
           pomodoros: 1,
           completed: false,
           sort: previous.length + i,
@@ -788,6 +870,7 @@ export const useBlocksStore = create<BlocksState>()((set, get) => {
           importedFromTodo: true,
         }
         newBlocks.push(block)
+        scheduled.push(block)
       }
 
       setDay(day, [...previous, ...newBlocks])
@@ -801,7 +884,7 @@ export const useBlocksStore = create<BlocksState>()((set, get) => {
             taskId: block.taskId,
             title: block.title,
             kind: 'deep',
-            startMin: 0,
+            startMin: block.startMin,
             durationMin: block.durationMin,
             sort: block.sort,
             inboxGroup: 'next',
@@ -830,6 +913,8 @@ export const useBlocksStore = create<BlocksState>()((set, get) => {
           await blocksRepo.markUnfinishedAsCarriedOver(persistenceDriver, day)
         } catch (err) {
           console.error('Failed to rollover unfinished tasks:', err)
+          set({ error: err instanceof Error ? err.message : 'Failed to rollover unfinished tasks' })
+          setDay(day, previous)
         }
       }
     },
@@ -841,9 +926,11 @@ export const useBlocksStore = create<BlocksState>()((set, get) => {
       )
       setDay(day, next)
       if (persistenceDriver && blockId > 0) {
-        blocksRepo.incrementBlockLoggedTime(persistenceDriver, blockId, addedSec).catch((err) => {
-          console.error('Failed to increment logged focus time:', err)
-        })
+        const queued = (pendingLoggedSec.get(blockId) ?? 0) + addedSec
+        pendingLoggedSec.set(blockId, queued)
+        if (queued >= LOGGED_SEC_FLUSH_THRESHOLD) {
+          void flushPendingLoggedSec()
+        }
       }
     },
 
@@ -860,19 +947,24 @@ export const useBlocksStore = create<BlocksState>()((set, get) => {
       const clampedIndex = Math.max(0, Math.min(targetIndex, withoutMoved.length))
       withoutMoved.splice(clampedIndex, 0, { ...targetBlock, inboxGroup: targetGroup })
 
-      const reordered = [...others, ...withoutMoved]
+      const reordered = [...others, ...withoutMoved].map((b, index) => ({ ...b, sort: index }))
       setDay(day, reordered)
 
       if (persistenceDriver && id > 0) {
         try {
-          await blocksRepo.updateBlockInboxGroup(persistenceDriver, id, targetGroup)
-          await blocksRepo.reorderBlocks(
-            persistenceDriver,
-            day,
-            reordered.map((b) => b.id)
-          )
+          await persistenceDriver.transaction([
+            { sql: 'UPDATE day_block SET inbox_group = ? WHERE id = ?', params: [targetGroup, id] },
+            ...reordered
+              .filter((b) => b.id > 0)
+              .map((b, index) => ({
+                sql: 'UPDATE day_block SET sort = ? WHERE id = ? AND day = ?',
+                params: [index, b.id, day],
+              })),
+          ])
         } catch (err) {
           console.error('Failed to persist group move:', err)
+          set({ error: err instanceof Error ? err.message : 'Failed to reorder block' })
+          setDay(day, previous)
         }
       }
     },

@@ -47,20 +47,30 @@ describe('InboxView render flows', () => {
     })
   })
 
-  it('renders Today header, quick-capture card, and stat cards', () => {
+  it('renders Today header, quick-capture card, and summary strip', () => {
     render(<InboxView />)
 
     expect(screen.getByText('Today')).toBeDefined()
-    expect(
-      screen.getByText(
-        'Capture tasks quickly, work through them today, and send unfinished items back to TODO.'
-      )
-    ).toBeDefined()
     expect(screen.getByPlaceholderText('What needs to get done?')).toBeDefined()
-    expect(screen.getByText('tasks captured today')).toBeDefined()
-    expect(screen.getByText('completed today')).toBeDefined()
-    expect(screen.getByText('focus time logged')).toBeDefined()
-    expect(screen.getByText('imported from TODO')).toBeDefined()
+    expect(screen.getByText(/captured/i)).toBeDefined()
+    expect(screen.getByText(/completed/i)).toBeDefined()
+    expect(screen.getByText(/focused/i)).toBeDefined()
+    expect(screen.getByRole('button', { name: /Import from TODO/i })).toBeDefined()
+  })
+
+  it('retains the capture draft and reports a failed save', async () => {
+    const original = useBlocksStore.getState().addInboxTask
+    useBlocksStore.setState({ addInboxTask: async () => null })
+    try {
+      render(<InboxView />)
+      const input = screen.getByPlaceholderText('What needs to get done?') as HTMLInputElement
+      fireEvent.change(input, { target: { value: 'Keep my draft' } })
+      await act(async () => { fireEvent.keyDown(input, { key: 'Enter' }) })
+      expect(input.value).toBe('Keep my draft')
+      expect(screen.getByRole('alert').textContent).toContain('Could not save')
+    } finally {
+      useBlocksStore.setState({ addInboxTask: original })
+    }
   })
 
   it('allows quick capturing a new task and adds it to Do Next', async () => {
@@ -124,6 +134,11 @@ describe('InboxView render flows', () => {
     const timerState = useTimerStore.getState()
     expect(timerState.running).toBe(true)
     expect(timerState.blockTitle).toBe('Core architecture refactor')
+    expect(screen.getByRole('button', { name: 'Stop focus' })).toBeDefined()
+
+    // A same-named row must never control a session attached to another ID.
+    act(() => { useTimerStore.setState({ blockId: 987654 }) })
+    expect(screen.queryByRole('button', { name: 'Stop focus' })).toBeNull()
   })
 
   it('filters unified list when workflow state tab is clicked', async () => {

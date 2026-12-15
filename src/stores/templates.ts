@@ -8,6 +8,7 @@ import { nextTemplateBlockStart, toggleWeekday, templateTotals, DEFAULT_TEMPLATE
 import { useBlocksStore } from './blocks'
 import { useTasksStore } from './tasks'
 import { useDayStore } from './day'
+import { toDayKey } from '../lib/time'
 
 // TemplateWithStats and TemplateDetail are defined once, in
 // `db/repos/templates.ts` (they mirror the SQL shape returned by
@@ -28,10 +29,6 @@ interface TemplatesState {
   detail: TemplateDetail | null
   loading: boolean
   error: string | null
-  activeCategoryFilter: string
-  searchQuery: string
-  setActiveCategoryFilter: (filter: string) => void
-  setSearchQuery: (query: string) => void
   hydrate: (driver: SqlDriver | null) => Promise<void>
   select: (id: number | null) => Promise<void>
   createTemplate: (input: {
@@ -111,11 +108,6 @@ export const useTemplatesStore = create<TemplatesState>()((set, get) => ({
   detail: null,
   loading: false,
   error: null,
-  activeCategoryFilter: 'all',
-  searchQuery: '',
-
-  setActiveCategoryFilter: (filter) => set({ activeCategoryFilter: filter }),
-  setSearchQuery: (query) => set({ searchQuery: query }),
 
   hydrate: async (driver) => {
     persistenceDriver = driver
@@ -449,19 +441,15 @@ export const useTemplatesStore = create<TemplatesState>()((set, get) => ({
           sort: withNew.length - 1,
           tag: input.tag ?? '',
         })
-        // Update state with real id
+        // Update state with real id, preserving all template metadata
         const currentDetail = get().detail
-        if (currentDetail) {
+        if (currentDetail && currentDetail.id === state.selectedId) {
           const updatedBlocks = currentDetail.blocks.map((b) =>
             b.id === localId ? { ...b, id: realId } : b
           )
           set({
             detail: {
-              id: currentDetail.id,
-              name: currentDetail.name,
-              description: currentDetail.description,
-              startMin: currentDetail.startMin,
-              weekdays: currentDetail.weekdays,
+              ...currentDetail,
               blocks: updatedBlocks,
             },
           })
@@ -727,7 +715,7 @@ export const useTemplatesStore = create<TemplatesState>()((set, get) => ({
     await get().updateTemplate(id, { lastUsedAt: nowIso })
 
     if (dest === 'inbox') {
-      const targetDay = day ?? useDayStore.getState().currentDay ?? new Date().toISOString().slice(0, 10)
+      const targetDay = day ?? useDayStore.getState().currentDay ?? toDayKey(new Date())
       const blocksStore = useBlocksStore.getState()
       for (const block of detail.blocks) {
         await blocksStore.addInboxTask(targetDay, {

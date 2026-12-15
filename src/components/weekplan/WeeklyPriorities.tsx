@@ -234,15 +234,16 @@ export function WeeklyPriorities({
     const targetIndex = direction === 'up' ? index - 1 : index + 1
     if (targetIndex < 0 || targetIndex >= priorities.length) return
 
-    const currentItem = priorities[index]
-    const targetItem = priorities[targetIndex]
+    const reordered = [...priorities]
+    const [moved] = reordered.splice(index, 1)
+    reordered.splice(targetIndex, 0, moved)
 
-    // Swap sorts or set explicit sorts
-    const currentSort = currentItem.sort
-    const targetSort = targetItem.sort
-
-    await editTask(currentItem.id, { sort: targetSort })
-    await editTask(targetItem.id, { sort: currentSort })
+    // Assign monotonic sort indices so adjacent tasks with equal sort (e.g. 0) still reorder cleanly.
+    for (let i = 0; i < reordered.length; i++) {
+      if (reordered[i].sort !== i) {
+        await editTask(reordered[i].id, { sort: i })
+      }
+    }
   }
 
   return (

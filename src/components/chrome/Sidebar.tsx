@@ -2,9 +2,10 @@ import { useState, useEffect, type ReactElement } from 'react'
 import { useAppStore, type View } from '../../stores/app'
 import { useRitualsStore } from '../../stores/rituals'
 import { useDayStore } from '../../stores/day'
+import { useBlocksStore } from '../../stores/blocks'
 import { openDatabase } from '../../db/index'
 import * as archive from '../../db/repos/archive'
-import { toDayKey, startOfWeek, splitDeepHours, goalProgressPercent } from '../../lib/time'
+import { toDayKey, fromDayKey, startOfWeek, splitDeepHours, goalProgressPercent } from '../../lib/time'
 import { Clock } from '@phosphor-icons/react/dist/csr/Clock'
 import { CalendarBlank } from '@phosphor-icons/react/dist/csr/CalendarBlank'
 import { Cards } from '@phosphor-icons/react/dist/csr/Cards'
@@ -85,7 +86,7 @@ function RitualChecklist() {
             >
               <span className="ritual-check" aria-hidden>
                 {r.done && (
-                  <Check size={8} weight="bold" color="#fff" />
+                  <Check size={8} weight="bold" color="var(--on-accent)" />
                 )}
               </span>
               {r.title}
@@ -136,10 +137,8 @@ function RitualChecklist() {
 
 function DeepHoursCard() {
   const [weekMinutes, setWeekMinutes] = useState<number[]>([0, 0, 0, 0, 0, 0, 0])
-  // Re-read on midnight rollover: the day store publishes the new day key,
-  // and this card's week window (and "today" bar) move with it. This is the
-  // card's only refresh entry point — it has no store of its own.
   const currentDay = useDayStore((s) => s.currentDay)
+  const blocksByDay = useBlocksStore((s) => s.blocksByDay)
   const weeklyGoalMin = useAppStore((s) => s.weeklyGoalMin)
 
   useEffect(() => {
@@ -150,7 +149,7 @@ function DeepHoursCard() {
         if (!mounted || !driver) {
           return
         }
-        const monday = toDayKey(startOfWeek(new Date()))
+        const monday = toDayKey(startOfWeek(fromDayKey(currentDay)))
         const minutes = await archive.deepMinutesByWeekday(driver, monday)
         if (mounted) {
           setWeekMinutes(minutes)
@@ -162,14 +161,15 @@ function DeepHoursCard() {
     return () => {
       mounted = false
     }
-  }, [currentDay])
+  }, [currentDay, blocksByDay])
 
   // Compute total hours and bar heights as percentages
   const totalMinutes = weekMinutes.reduce((sum, m) => sum + m, 0)
   const { whole, frac } = splitDeepHours(totalMinutes)
   const maxMinutes = Math.max(...weekMinutes, 1) // Avoid division by zero
   const barHeights = weekMinutes.map((m) => (m / maxMinutes) * 100)
-  const today = new Date().getDay() === 0 ? 6 : new Date().getDay() - 1 // Mon=0, Sun=6
+  const currentWeekday = fromDayKey(currentDay).getDay()
+  const today = currentWeekday === 0 ? 6 : currentWeekday - 1 // Mon=0, Sun=6
 
   // Weekly goal: "of 20 h goal" + a progress bar of completed vs. weeklyGoalMin.
   // This is a *different* metric from the This Week header's planned-minutes

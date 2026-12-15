@@ -6,6 +6,7 @@ import { toDayKey, addDays, fromDayKey } from '../lib/time'
 import { useBlocksStore } from './blocks'
 import { useRitualsStore } from './rituals'
 import { useTimerStore } from './timer'
+import { useDistractionsStore } from './distractions'
 
 /**
  * The app's clock owner: the ONLY place `new Date()` drives state. Every
@@ -183,6 +184,11 @@ async function rollover(day: string, nowMin: number): Promise<void> {
     await useRitualsStore.getState().hydrate(persistenceDriver, day)
   } catch (err) {
     console.error('Failed to reload rituals after midnight rollover:', err)
+  }
+  try {
+    await useDistractionsStore.getState().hydrate(persistenceDriver, day)
+  } catch (err) {
+    console.error('Failed to reload distractions after midnight rollover:', err)
   }
   // The shutdown override is per-day, so yesterday's must not carry over.
   if (persistenceDriver) {

@@ -35,86 +35,115 @@ function findComponentFiles(dir) {
 /**
  * Extract class names from a className attribute value.
  * Handles:
- * 1. Static: className="a b c"
+ * 1. Static: className="a b c" and className='a b c'
  * 2. Template literal: className={`a ${cond ? 'b' : ''} c`}
- * 3. Plain string: className={'a b'}
+ * 3. Expression forms: className={cond ? 'a b' : 'a'} and className={[...].filter(Boolean).join(' ')}
  */
+function addClassTokens(classNames, raw) {
+  if (!raw || !raw.trim()) return
+  for (const cls of raw.trim().split(/\s+/)) {
+    // Skip dynamic prefix/suffix fragments (e.g. 'foo-' or '-bar') and non-class punctuation
+    if (!cls || cls.endsWith('-') || cls.startsWith('-')) continue
+    if (/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(cls)) {
+      classNames.add(cls)
+    }
+  }
+}
+
+function extractBalancedBrace(content, openIndex) {
+  let depth = 0
+  let quote = null
+  for (let i = openIndex; i < content.length; i++) {
+    const ch = content[i]
+    const prev = i > 0 ? content[i - 1] : ''
+    if (quote) {
+      if (ch === quote && prev !== '\\') quote = null
+      continue
+    }
+    if (ch === "'" || ch === '"' || ch === '`') {
+      quote = ch
+      continue
+    }
+    if (ch === '{') depth++
+    else if (ch === '}') {
+      depth--
+      if (depth === 0) return content.slice(openIndex + 1, i)
+    }
+  }
+  return null
+}
+
 function extractClassNamesFromJsx(content) {
   const classNames = new Set()
 
-  // Extract className="..." (double quoted static)
+  // 1. Static double-quoted: className="a b"
   const staticDoubleRegex = /className\s*=\s*"([^"]*)"/g
   let match
   while ((match = staticDoubleRegex.exec(content)) !== null) {
-    const value = match[1]
-    if (value && value.trim()) {
-      const classes = value.trim().split(/\s+/)
-      classes.forEach(cls => {
-        if (cls) classNames.add(cls)
-      })
-    }
+    addClassTokens(classNames, match[1])
   }
 
-  // Extract className='...' (single quoted static)
+  // 2. Static single-quoted: className='a b'
   const staticSingleRegex = /className\s*=\s*'([^']*)'/g
   while ((match = staticSingleRegex.exec(content)) !== null) {
-    const value = match[1]
-    if (value && value.trim()) {
-      const classes = value.trim().split(/\s+/)
-      classes.forEach(cls => {
-        if (cls) classNames.add(cls)
-      })
-    }
+    addClassTokens(classNames, match[1])
   }
 
-  // Handle template literals: className={`...`}
-  // Use a simple regex that finds className={` followed by content ending with `}
-  const templateRegex = /className\s*=\s*\{`([^`]+)`\}/g
-  while ((match = templateRegex.exec(content)) !== null) {
-    const templateContent = match[1]
-    processTemplateContent(classNames, templateContent)
+  // 3. Expression forms: className={...} (template literals, ternaries, array.filter(Boolean).join(' '))
+  const exprStartRegex = /className\s*=\s*\{/g
+  while ((match = exprStartRegex.exec(content)) !== null) {
+    const braceIndex = match.index + match[0].length - 1
+    const expr = extractBalancedBrace(content, braceIndex)
+    if (!expr) continue
+    // Strip .join(' ') / .join(" ") separators before extracting class string literals
+    const cleaned = expr.replace(/\.join\(\s*['"][^'"]*['"]\s*\)/g, '')
+    processExpressionContent(classNames, cleaned)
   }
 
   return classNames
+}
+
+function stripComparisonStrings(code) {
+  return code
+    .replace(/(?:===|!==|==|!=)\s*(?:'[^']*'|"[^"]*")/g, ' ')
+    .replace(/(?:'[^']*'|"[^"]*")\s*(?:===|!==|==|!=)/g, ' ')
+    .replace(/\.includes\(\s*(?:'[^']*'|"[^"]*")\s*\)/g, ' ')
+}
+
+function processExpressionContent(classNames, expr) {
+  // Handle template literals inside the expression
+  const tplRegex = /`([^`]*)`/g
+  let match
+  while ((match = tplRegex.exec(expr)) !== null) {
+    processTemplateContent(classNames, match[1])
+  }
+
+  // Handle quoted string literals outside template literals, excluding comparison operands
+  const withoutTpls = stripComparisonStrings(expr.replace(/`[^`]*`/g, ' '))
+  const quoteRegex = /'([^']*)'|"([^"]*)"/g
+  while ((match = quoteRegex.exec(withoutTpls)) !== null) {
+    addClassTokens(classNames, match[1] ?? match[2] ?? '')
+  }
 }
 
 /**
  * Helper to extract classes from template literal content
  */
 function processTemplateContent(classNames, content) {
-  // Extract literal parts by removing ${...} expressions
+  // Extract static literal parts by replacing ${...} expressions with spaces,
+  // while avoiding turning prefix-${var} into a bare "prefix-" token (handled by addClassTokens).
   const literalParts = content.replace(/\$\{[^}]*\}/g, ' ')
-  const trimmed = literalParts.trim()
-  if (trimmed) {
-    const literalClasses = trimmed.split(/\s+/)
-    literalClasses.forEach(cls => {
-      if (cls && cls.length > 0) classNames.add(cls)
-    })
-  }
+  addClassTokens(classNames, literalParts)
 
-  // Extract string literals from ${...} blocks
-  // Match quoted strings: '...' or "..."
-  // Look for both ' and " delimiters, but be careful not to match across delimiters
-  const singleQuoteRegex = /\$\{[^}]*'([^']*)'[^}]*\}/g
+  // Extract every quoted string inside each ${...} interpolation independently
+  const interpRegex = /\$\{([^}]*)\}/g
   let match
-  while ((match = singleQuoteRegex.exec(content)) !== null) {
-    const str = match[1]
-    if (str && str.trim()) {
-      const classes = str.trim().split(/\s+/)
-      classes.forEach(cls => {
-        if (cls && cls.length > 0) classNames.add(cls)
-      })
-    }
-  }
-
-  const doubleQuoteRegex = /\$\{[^}]*"([^"]*)"/g
-  while ((match = doubleQuoteRegex.exec(content)) !== null) {
-    const str = match[1]
-    if (str && str.trim()) {
-      const classes = str.trim().split(/\s+/)
-      classes.forEach(cls => {
-        if (cls && cls.length > 0) classNames.add(cls)
-      })
+  while ((match = interpRegex.exec(content)) !== null) {
+    const inner = stripComparisonStrings(match[1])
+    const quoteRegex = /'([^']*)'|"([^"]*)"/g
+    let qm
+    while ((qm = quoteRegex.exec(inner)) !== null) {
+      addClassTokens(classNames, qm[1] ?? qm[2] ?? '')
     }
   }
 }

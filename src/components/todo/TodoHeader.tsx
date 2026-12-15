@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { MagnifyingGlass } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
 import { Plus } from '@phosphor-icons/react/dist/csr/Plus'
-import { CaretDown } from '@phosphor-icons/react/dist/csr/CaretDown'
 
 interface TodoHeaderProps {
   searchQuery: string
@@ -14,6 +13,7 @@ export function TodoHeader({ searchQuery, onSearchChange, onAddTask }: TodoHeade
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (document.querySelector('[role="dialog"]')) return
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         searchInputRef.current?.focus()
@@ -27,9 +27,6 @@ export function TodoHeader({ searchQuery, onSearchChange, onAddTask }: TodoHeade
     <div className="todo-header-row">
       <div className="todo-header-title-block">
         <h1 className="todo-header-title">TODO</h1>
-        <p className="todo-header-subtitle">
-          Everything you want to get done. Capture, organize, and turn them into action.
-        </p>
       </div>
 
       <div className="todo-header-actions">
@@ -39,7 +36,7 @@ export function TodoHeader({ searchQuery, onSearchChange, onAddTask }: TodoHeade
             ref={searchInputRef}
             type="text"
             className="todo-search-input"
-            placeholder="Search tasks, projects, tags..."
+            placeholder="Search tasks…"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             aria-label="Search tasks"
@@ -55,7 +52,6 @@ export function TodoHeader({ searchQuery, onSearchChange, onAddTask }: TodoHeade
         >
           <Plus size={15} weight="bold" />
           Add task
-          <CaretDown size={12} />
         </button>
       </div>
     </div>
