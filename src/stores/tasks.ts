@@ -19,7 +19,7 @@ import {
 import { messageFor } from '../lib/errors'
 
 type TaskEdit = Partial<Omit<Task, 'id' | 'createdAt' | 'archived'>>
-type TaskDestination = { group: Quadrant | DeadlineBucket; beforeId: number | null }
+type TaskDestination = { group: Quadrant | DeadlineBucket | 'list'; beforeId: number | null }
 
 interface TasksState {
   tasks: Task[]
@@ -326,13 +326,16 @@ export const useTasksStore = create<TasksState>()((set, get) => {
       // below before indexOf runs — so without this guard the lookup misses
       // and the insert position collapses to 0.
       if (destination.beforeId === id) return true
-      if (state.groupBy === 'deadline') {
+      const list = destination.group === 'list'
+      if (!list && state.groupBy === 'deadline') {
         const currentGroup = groupByDeadline(state.tasks, now).find((group) => group.tasks.some((item) => item.id === id))?.bucket
         if (currentGroup && currentGroup !== destination.group) return false
       }
-      const groups = state.groupBy === 'matrix'
-        ? groupByMatrix(state.tasks).map((group) => ({ key: group.quadrant, ids: group.tasks.map((item) => item.id) }))
-        : groupByDeadline(state.tasks, now).map((group) => ({ key: group.bucket, ids: group.tasks.map((item) => item.id) }))
+      const groups = list
+        ? [{ key: 'list', ids: state.tasks.map((item) => item.id) }]
+        : state.groupBy === 'matrix'
+          ? groupByMatrix(state.tasks).map((group) => ({ key: group.quadrant, ids: group.tasks.map((item) => item.id) }))
+          : groupByDeadline(state.tasks, now).map((group) => ({ key: group.bucket, ids: group.tasks.map((item) => item.id) }))
       const destinationGroup = groups.find((group) => group.key === destination.group)
       if (!destinationGroup) return false
       const without = groups.map((group) => ({ ...group, ids: group.ids.filter((itemId) => itemId !== id) }))
@@ -345,12 +348,13 @@ export const useTasksStore = create<TasksState>()((set, get) => {
       const insertAt = beforeIndex === -1 ? target.ids.length : beforeIndex
       target.ids.splice(insertAt, 0, id)
       const orderedIds = without.flatMap((group) => group.ids)
-      const flagPatch = state.groupBy === 'matrix' && destination.group !== (groups.find((group) => group.ids.includes(id))?.key)
+      const flagPatch = !list && state.groupBy === 'matrix' && destination.group !== (groups.find((group) => group.ids.includes(id))?.key)
         ? { id, important: destination.group === 'do' || destination.group === 'plan', urgent: destination.group === 'do' || destination.group === 'delegate' }
         : undefined
       const previous = state.tasks
+      const positions = new Map(orderedIds.map((itemId, index) => [itemId, index]))
       const updated = previous.map((item) => {
-        const index = orderedIds.indexOf(item.id)
+        const index = positions.get(item.id) ?? item.sort
         if (item.id !== id || !flagPatch) return { ...item, sort: index }
         return { ...item, sort: index, important: flagPatch.important, urgent: flagPatch.urgent }
       })

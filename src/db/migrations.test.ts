@@ -152,7 +152,7 @@ describe('migrations', () => {
   })
 
   it('enforces CHECK constraint on day_block.kind', async () => {
-    let error: any = null
+    let error: unknown = null
     try {
       await driver.execute(
         'INSERT INTO day_block (day, title, kind, start_min, duration_min) VALUES (?, ?, ?, ?, ?)',
@@ -165,7 +165,7 @@ describe('migrations', () => {
   })
 
   it('enforces CHECK constraint on pomodoro_session.phase', async () => {
-    let error: any = null
+    let error: unknown = null
     try {
       await driver.execute(
         'INSERT INTO pomodoro_session (started_at, phase) VALUES (?, ?)',

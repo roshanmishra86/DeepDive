@@ -15,6 +15,7 @@ export function ImportFromTodoModal({ isOpen, onClose }: ImportFromTodoModalProp
   const tasks = useTasksStore((s) => s.tasks)
   const hydrateActive = useTasksStore((s) => s.hydrateActive)
   const currentDay = useDayStore((s) => s.currentDay)
+  const nowMin = useDayStore((s) => s.nowMin)
   const importTasksFromTodo = useBlocksStore((s) => s.importTasksFromTodo)
 
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
@@ -31,7 +32,7 @@ export function ImportFromTodoModal({ isOpen, onClose }: ImportFromTodoModalProp
   if (!isOpen) return null
 
   // Filter incomplete tasks that match search
-  const availableTasks = tasks.filter((t) => !t.archived && !t.completedAt)
+  const availableTasks = tasks.filter((t) => !t.done && !t.archived && !t.completedAt)
   const filteredTasks = availableTasks.filter((t) =>
     t.title.toLowerCase().includes(search.toLowerCase())
   )
@@ -58,7 +59,7 @@ export function ImportFromTodoModal({ isOpen, onClose }: ImportFromTodoModalProp
       }))
 
     if (toImport.length > 0) {
-      await importTasksFromTodo(currentDay, toImport)
+      await importTasksFromTodo(currentDay, toImport, nowMin)
     }
     onClose()
   }

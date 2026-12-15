@@ -7,8 +7,6 @@ import { flushSaveParticipant, hasSaveParticipant } from '../lib/saveCoordinator
 // 'todo' is the Eisenhower backlog (formerly the 'week' view); 'week' is the
 // Mon–Sun calendar of real time blocks.
 export type View = 'today' | 'todo' | 'week' | 'completed' | 'templates' | 'archive' | 'library'
-export type TimerStyle = 'ring' | 'numeric' | 'bar'
-export type RepeatStyle = 'chip' | 'icon' | 'none'
 export type PlanTarget =
   | { kind: 'task'; id: number }
   | { kind: 'block'; id: number }
@@ -33,8 +31,6 @@ let planSwitchRevision = 0
 interface AppState {
   view: View
   accent: AccentKey
-  timerStyle: TimerStyle
-  repeatStyle: RepeatStyle
   weeklyGoalMin: number
   settingsOpen: boolean
   planTarget: PlanTarget
@@ -56,8 +52,6 @@ interface AppState {
   pendingTodoFocus: number | null
   setView: (view: View) => void
   setAccent: (accent: AccentKey) => void
-  setTimerStyle: (style: TimerStyle) => void
-  setRepeatStyle: (style: RepeatStyle) => void
   setWeeklyGoalMin: (minutes: number) => void
   setRailCollapsed: (collapsed: boolean) => void
   openSettings: () => void
@@ -75,8 +69,6 @@ interface AppState {
 export const useAppStore = create<AppState>()((set) => ({
   view: 'today',
   accent: DEFAULT_ACCENT,
-  timerStyle: 'ring',
-  repeatStyle: 'chip',
   weeklyGoalMin: DEFAULT_WEEKLY_GOAL_MIN,
   settingsOpen: false,
   planTarget: null,
@@ -90,24 +82,6 @@ export const useAppStore = create<AppState>()((set) => ({
     if (persistenceDriver) {
       settingsRepo.setSetting(persistenceDriver, 'accent', accent).catch((err) =>
         console.error('Failed to persist accent:', err)
-      )
-    }
-  },
-  setTimerStyle: (timerStyle) => {
-    set({ timerStyle })
-    // Fire-and-forget persistence
-    if (persistenceDriver) {
-      settingsRepo.setSetting(persistenceDriver, 'timerStyle', timerStyle).catch((err) =>
-        console.error('Failed to persist timerStyle:', err)
-      )
-    }
-  },
-  setRepeatStyle: (repeatStyle) => {
-    set({ repeatStyle })
-    // Fire-and-forget persistence
-    if (persistenceDriver) {
-      settingsRepo.setSetting(persistenceDriver, 'repeatStyle', repeatStyle).catch((err) =>
-        console.error('Failed to persist repeatStyle:', err)
       )
     }
   },
@@ -139,7 +113,10 @@ export const useAppStore = create<AppState>()((set) => ({
       if (ok && switchRevision === planSwitchRevision) set({ settingsOpen: true, planTarget: null })
     })
   },
-  closeSettings: () => set({ settingsOpen: false }),
+  closeSettings: () => {
+    ++planSwitchRevision
+    set({ settingsOpen: false })
+  },
   openPlan: (planTarget) => {
     const switchRevision = ++planSwitchRevision
     if (!hasSaveParticipant('plan-editor')) {
@@ -150,8 +127,14 @@ export const useAppStore = create<AppState>()((set) => ({
       if (ok && switchRevision === planSwitchRevision) set({ planTarget, settingsOpen: false })
     })
   },
-  closePlan: () => set({ planTarget: null }),
-  setPlanTarget: (planTarget) => set({ planTarget, settingsOpen: false }),
+  closePlan: () => {
+    ++planSwitchRevision
+    set({ planTarget: null })
+  },
+  setPlanTarget: (planTarget) => {
+    ++planSwitchRevision
+    set({ planTarget, settingsOpen: false })
+  },
   focusTask: (id) => set({ pendingTodoFocus: id }),
   clearTodoFocus: () => set({ pendingTodoFocus: null }),
   enterSession: () => set({ sessionOpen: true }),
@@ -166,20 +149,6 @@ export const useAppStore = create<AppState>()((set) => ({
       // Validate and apply accent
       const accentValue = settings.accent
       const validAccent = accentValue && accentValue in ACCENTS ? (accentValue as AccentKey) : DEFAULT_ACCENT
-
-      // Validate and apply timerStyle
-      const timerStyleValue = settings.timerStyle
-      const validTimerStyle =
-        timerStyleValue && ['ring', 'numeric', 'bar'].includes(timerStyleValue)
-          ? (timerStyleValue as TimerStyle)
-          : 'ring'
-
-      // Validate and apply repeatStyle
-      const repeatStyleValue = settings.repeatStyle
-      const validRepeatStyle =
-        repeatStyleValue && ['chip', 'icon', 'none'].includes(repeatStyleValue)
-          ? (repeatStyleValue as RepeatStyle)
-          : 'chip'
 
       // Validate and apply weeklyGoalMin — a corrupt or absent row falls back
       // to the default rather than putting NaN in front of a progress bar.
@@ -196,8 +165,6 @@ export const useAppStore = create<AppState>()((set) => ({
 
       set({
         accent: validAccent,
-        timerStyle: validTimerStyle,
-        repeatStyle: validRepeatStyle,
         weeklyGoalMin: validWeeklyGoalMin,
         railCollapsed: validRailCollapsed,
       })

@@ -72,11 +72,16 @@ export async function addTrack(
     durationSec?: number | null
   }
 ): Promise<number> {
-  const result = await driver.execute(
+  await driver.execute(
     'INSERT INTO track (path, display_name, category, duration_sec, source_kind) VALUES (?, ?, ?, ?, ?) ON CONFLICT(path) DO UPDATE SET display_name = excluded.display_name',
     [track.path, track.displayName, track.category ?? 'other', track.durationSec ?? null, track.path.startsWith('builtin:') ? 'builtin' : 'local']
   )
-  return result.lastInsertId
+  const rows = await driver.select<{ id: number }>(
+    'SELECT id FROM track WHERE path = ?',
+    [track.path]
+  )
+  if (!rows[0]) throw new Error('Saved track could not be read back')
+  return rows[0].id
 }
 
 export async function updateTrack(

@@ -28,8 +28,8 @@ interface TodoTaskRowProps {
   isDragTarget?: boolean
   dragDisabledReason?: string | null
   subtasks: Subtask[]
-  menuOpen?: boolean
-  onMenuToggle?: (open: boolean) => void
+  menuOpen: boolean
+  onMenuToggle: (open: boolean) => void
   onSelect: () => void
   onToggleExpand: () => void
   onEdit: () => void
@@ -49,8 +49,6 @@ function getProjectClass(projectName: string | null): string {
     'business',
     'learning',
     'side-project',
-    'kinesis-labs',
-    'vokal',
   ]
   if (known.includes(norm)) return `todo-project-${norm}`
   return ''
@@ -84,23 +82,12 @@ export function TodoTaskRow({
 
   const { schedule } = useScheduleTodayBlock(now)
 
-  const [internalMenuOpen, setInternalMenuOpen] = useState(false)
-  const isMenuOpen = menuOpen !== undefined ? menuOpen : internalMenuOpen
-  const setIsMenuOpen = (next: boolean | ((prev: boolean) => boolean)) => {
-    const nextVal = typeof next === 'function' ? next(isMenuOpen) : next
-    if (onMenuToggle) {
-      onMenuToggle(nextVal)
-    } else {
-      setInternalMenuOpen(nextVal)
-    }
-  }
-
   const [openUpward, setOpenUpward] = useState(false)
   const [subtaskDraft, setSubtaskDraft] = useState('')
   const menuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (!isMenuOpen) return
+    if (!menuOpen) return
     if (menuRef.current) {
       const rect = menuRef.current.getBoundingClientRect()
       const spaceBelow = window.innerHeight - rect.bottom
@@ -112,12 +99,12 @@ export function TodoTaskRow({
     }
     const handleClick = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setIsMenuOpen(false)
+        onMenuToggle(false)
       }
     }
     document.addEventListener('mousedown', handleClick)
     return () => document.removeEventListener('mousedown', handleClick)
-  }, [isMenuOpen])
+  }, [menuOpen, onMenuToggle])
 
   const dueInfo = formatTaskDueDate(task.dueAt, now)
   const estimateStr = formatTaskEstimate(task.estimateMin)
@@ -135,19 +122,19 @@ export function TodoTaskRow({
     e.stopPropagation()
     const draft = blockDraftFromTask(task, subtasks)
     await schedule(draft)
-    setIsMenuOpen(false)
+    onMenuToggle(false)
   }
 
   const handleDelete = async (e: React.MouseEvent) => {
     e.stopPropagation()
     await removeTask(task.id)
-    setIsMenuOpen(false)
+    onMenuToggle(false)
   }
 
   const handleArchive = async (e: React.MouseEvent) => {
     e.stopPropagation()
     await archiveTask(task.id, new Date().toISOString())
-    setIsMenuOpen(false)
+    onMenuToggle(false)
   }
 
   const handleAddSubtask = async () => {
@@ -178,8 +165,8 @@ export function TodoTaskRow({
 
   return (
     <div
-      className={`todo-task-item-wrap${isMenuOpen ? ' todo-menu-open' : ''}`}
-      style={isMenuOpen ? { position: 'relative', zIndex: 50 } : undefined}
+      className={`todo-task-item-wrap${menuOpen ? ' todo-menu-open' : ''}`}
+      style={menuOpen ? { position: 'relative', zIndex: 50 } : undefined}
     >
       <div
         className={`todo-task-row task-row ${rowModifiers}`}
@@ -279,8 +266,8 @@ export function TodoTaskRow({
           )}
 
           <div
-            className={`todo-row-menu-wrap${isMenuOpen ? ' todo-row-menu-open' : ''}`}
-            style={isMenuOpen ? { position: 'relative', zIndex: 60 } : undefined}
+            className={`todo-row-menu-wrap${menuOpen ? ' todo-row-menu-open' : ''}`}
+            style={menuOpen ? { position: 'relative', zIndex: 60 } : undefined}
             ref={menuRef}
           >
             <button
@@ -288,15 +275,15 @@ export function TodoTaskRow({
               className="todo-row-menu-btn"
               onClick={(e) => {
                 e.stopPropagation()
-                setIsMenuOpen((prev) => !prev)
+                onMenuToggle(!menuOpen)
               }}
               aria-label="Task options"
-              aria-expanded={isMenuOpen}
+              aria-expanded={menuOpen}
             >
               <DotsThreeVertical size={16} />
             </button>
 
-            {isMenuOpen && (
+            {menuOpen && (
               <div
                 className={`todo-row-menu-dropdown${openUpward ? ' todo-row-menu-upward' : ''}`}
                 role="menu"
@@ -308,7 +295,7 @@ export function TodoTaskRow({
                   className="todo-row-menu-item"
                   onClick={(e) => {
                     e.stopPropagation()
-                    setIsMenuOpen(false)
+                    onMenuToggle(false)
                     onEdit()
                   }}
                 >
@@ -331,7 +318,7 @@ export function TodoTaskRow({
                   onClick={(e) => {
                     e.stopPropagation()
                     onToggleExpand()
-                    setIsMenuOpen(false)
+                    onMenuToggle(false)
                   }}
                 >
                   <ListBullets size={14} />

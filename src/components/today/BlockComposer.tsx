@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useBlocksStore } from '../../stores/blocks'
 import { useDayStore } from '../../stores/day'
 import { useTodayBlocks } from '../../stores/useTodayBlocks'
 import { useTasksStore } from '../../stores/tasks'
-import { openDatabase } from '../../db/index'
-import * as tracksRepo from '../../db/repos/tracks'
+import { useLibraryStore } from '../../stores/library'
 import { minutesToClock, parseClock, parseDuration } from '../../lib/time'
 import {
   maxPomodoros,
@@ -20,7 +19,7 @@ import {
   nearestBreakDuration,
   BREAK_DURATION_PRESETS,
 } from '../../lib/today'
-import type { BlockKind, BlockRepeat, DayBlock, Track } from '../../db/types'
+import type { BlockKind, BlockRepeat, DayBlock } from '../../db/types'
 
 interface BlockComposerProps {
   blockId: number | null
@@ -33,6 +32,7 @@ interface BlockComposerProps {
    * block" on a non-today column lands the block there.
    */
   day?: string
+  initialTaskId?: number | null
 }
 
 // One frozen array for every "day not loaded yet" read, mirroring
@@ -55,7 +55,7 @@ const REPEAT_OPTIONS: { value: BlockRepeat; label: string }[] = [
   { value: 'weekdays', label: 'Weekdays' },
 ]
 
-export function BlockComposer({ blockId, startMin: startMinProp, onDone, day: dayProp }: BlockComposerProps) {
+export function BlockComposer({ blockId, startMin: startMinProp, onDone, day: dayProp, initialTaskId = null }: BlockComposerProps) {
   const currentDay = useDayStore((s) => s.currentDay)
   const day = dayProp ?? currentDay
   const isToday = day === currentDay
@@ -76,15 +76,28 @@ export function BlockComposer({ blockId, startMin: startMinProp, onDone, day: da
   const editTask = useTasksStore((s) => s.editTask)
 
   const block = blockId !== null ? blocks.find((b) => b.id === blockId) ?? null : null
-  const linkedTask = block?.taskId ? tasks.find((t) => t.id === block.taskId) ?? null : null
+  const prefillTask = block === null && initialTaskId !== null
+    ? tasks.find((t) => t.id === initialTaskId) ?? null
+    : null
+  const linkedTask = block?.taskId ? tasks.find((t) => t.id === block.taskId) ?? null : prefillTask
 
-  const [draft, setDraft] = useState(() =>
-    initialComposerDraft(
+  const [draft, setDraft] = useState(() => {
+    const base = initialComposerDraft(
       block,
       startMinProp,
       linkedTask ? { important: linkedTask.important, urgent: linkedTask.urgent } : null
     )
-  )
+    if (prefillTask) {
+      const dur = prefillTask.estimateMin && prefillTask.estimateMin >= 30 ? prefillTask.estimateMin : base.durationMin
+      return {
+        ...base,
+        title: prefillTask.title,
+        durationMin: dur,
+        pomodoros: maxPomodoros(dur),
+      }
+    }
+    return base
+  })
 
   const [startText, setStartText] = useState(() => minutesToClock(draft.startMin))
   const [durationText, setDurationText] = useState(() => String(draft.durationMin))
@@ -93,24 +106,7 @@ export function BlockComposer({ blockId, startMin: startMinProp, onDone, day: da
   const [shutdownInputText, setShutdownInputText] = useState('')
   const [shutdownAlert, setShutdownAlert] = useState(false)
 
-  const [tracks, setTracks] = useState<Track[]>([])
-
-  useEffect(() => {
-    let mounted = true
-    ;(async () => {
-      try {
-        const driver = await openDatabase()
-        if (!driver || !mounted) return
-        const list = await tracksRepo.listTracks(driver)
-        if (mounted) setTracks(list)
-      } catch (err) {
-        console.error('Failed to load tracks:', err)
-      }
-    })()
-    return () => {
-      mounted = false
-    }
-  }, [])
+  const tracks = useLibraryStore((s) => s.tracks)
 
   const startValid = parseClock(startText, 0) !== null
   // Breaks have no free-text duration field — draft.durationMin is always a

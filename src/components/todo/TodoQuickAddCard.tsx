@@ -15,6 +15,7 @@ export function TodoQuickAddCard() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (document.querySelector('[role="dialog"]')) return
       // Don't trigger if already in an input/textarea
       const tag = (e.target as HTMLElement)?.tagName?.toLowerCase()
       if (tag === 'input' || tag === 'textarea' || (e.target as HTMLElement)?.isContentEditable) {
@@ -47,14 +48,14 @@ export function TodoQuickAddCard() {
       dueAt = composeDueAt(tomStr, '17:00')
     }
 
-    await addTask({
+    const id = await addTask({
       title: trimmed,
       priority: 'medium',
       dueAt,
       tags: target === 'inbox' ? ['inbox'] : [],
     })
 
-    setTitle('')
+    if (id !== null) setTitle((current) => current === title ? '' : current)
   }
 
   return (
@@ -66,6 +67,7 @@ export function TodoQuickAddCard() {
           type="text"
           className="todo-quick-add-input"
           placeholder="Add a task quickly..."
+          aria-keyshortcuts="Q"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
         />

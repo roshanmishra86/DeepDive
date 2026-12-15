@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
+use std::sync::OnceLock;
 use std::time::Duration;
 use url::Url;
 
@@ -97,16 +98,34 @@ struct RadioRaw {
     lastcheckok: u8,
 }
 
-fn client() -> Result<Client, String> {
-    Client::builder()
-        .user_agent(format!(
-            "Deep-Work/{} (desktop focus timer)",
-            env!("CARGO_PKG_VERSION")
-        ))
-        .connect_timeout(Duration::from_secs(5))
-        .timeout(Duration::from_secs(12))
-        .build()
-        .map_err(|e| format!("catalog client: {e}"))
+static HTTP_CLIENT: OnceLock<Result<Client, String>> = OnceLock::new();
+
+fn client() -> Result<&'static Client, String> {
+    HTTP_CLIENT
+        .get_or_init(|| {
+            Client::builder()
+                .user_agent(format!(
+                    "DeepDive/{} (desktop focus timer)",
+                    env!("CARGO_PKG_VERSION")
+                ))
+                .connect_timeout(Duration::from_secs(5))
+                .timeout(Duration::from_secs(12))
+                .build()
+                .map_err(|e| format!("catalog client: {e}"))
+        })
+        .as_ref()
+        .map_err(Clone::clone)
+}
+
+fn strip_audio_ext(value: &str) -> &str {
+    let lower = value.to_ascii_lowercase();
+    if lower.ends_with(".mp3") {
+        &value[..value.len() - 4]
+    } else if lower.ends_with(".flac") {
+        &value[..value.len() - 5]
+    } else {
+        value
+    }
 }
 
 fn safe_remote_url(raw: &str, allow_http: bool) -> Option<String> {
@@ -224,8 +243,6 @@ pub async fn search_radio(
     };
     let base = vec![
         ("hidebroken", "true".into()),
-        ("limit", limit.to_string()),
-        ("offset", offset.to_string()),
         ("order", order.into()),
         ("reverse", (order != "name").to_string()),
     ];
@@ -233,17 +250,24 @@ pub async fn search_radio(
     let mut partial = false;
     let raws;
     if trimmed.is_empty() {
-        let mut focus = base.clone();
+        let mut focus = base;
+        focus.push(("limit", limit.to_string()));
+        focus.push(("offset", offset.to_string()));
         focus.push(("tag", "focus".into()));
-        raws = radio_request(&client, "/json/stations/search", &focus).await?;
+        raws = radio_request(client, "/json/stations/search", &focus).await?;
     } else {
+        // Fetch up to `offset + limit` from both `name` and `tag` so merging,
+        // deduplicating, sorting, and slicing at `offset` yields consistent pages.
+        let fetch_limit = (offset + limit).to_string();
+        base.push(("limit", fetch_limit));
+        base.push(("offset", "0".into()));
         let mut name = base.clone();
         name.push(("name", trimmed.to_string()));
-        let mut tag = base.clone();
+        let mut tag = base;
         tag.push(("tag", trimmed.to_string()));
         let (a, b) = tokio::join!(
-            radio_request(&client, "/json/stations/search", &name),
-            radio_request(&client, "/json/stations/search", &tag)
+            radio_request(client, "/json/stations/search", &name),
+            radio_request(client, "/json/stations/search", &tag)
         );
         match (a, b) {
             (Ok(mut x), Ok(y)) => {
@@ -268,8 +292,14 @@ pub async fn search_radio(
         "bitrate" => items.sort_by_key(|x| std::cmp::Reverse(x.bitrate)),
         _ => items.sort_by_key(|x| std::cmp::Reverse(x.votes)),
     }
-    let has_more = items.len() > RESULT_CAP as usize;
-    items.truncate(RESULT_CAP as usize);
+    let start = if trimmed.is_empty() {
+        0
+    } else {
+        offset as usize
+    };
+    let sliced: Vec<_> = items.into_iter().skip(start).collect();
+    let has_more = sliced.len() > RESULT_CAP as usize;
+    let items: Vec<_> = sliced.into_iter().take(RESULT_CAP as usize).collect();
     Ok(Page {
         items,
         page,
@@ -282,7 +312,7 @@ pub async fn search_radio(
 #[tauri::command]
 pub async fn refresh_radio_station(station_uuid: String) -> Result<RadioStation, String> {
     let rows = radio_request(
-        &client()?,
+        client()?,
         &format!(
             "/json/stations/byuuid/{}",
             url::form_urlencoded::byte_serialize(station_uuid.as_bytes()).collect::<String>()
@@ -347,7 +377,8 @@ pub async fn search_archive(
     let page = page.max(1);
     let rows = 12u32;
     let terms = query.trim();
-    let escaped = terms.replace('\\', "\\\\").replace('"', "\\\"");
+    let query_terms = if terms.is_empty() { "focus" } else { terms };
+    let escaped = query_terms.replace('\\', "\\\\").replace('"', "\\\"");
     let q = format!("mediatype:audio AND ({escaped}) AND (licenseurl:(\"https://creativecommons.org/publicdomain/mark/1.0/\" OR \"http://creativecommons.org/publicdomain/mark/1.0/\" OR \"https://creativecommons.org/publicdomain/zero/1.0/\" OR \"http://creativecommons.org/publicdomain/zero/1.0/\"))");
     let sort_value = match sort.as_deref() {
         Some("downloads") => "downloads desc",
@@ -422,6 +453,9 @@ pub async fn get_archive_item_tracks(identifier: String) -> Result<Vec<ArchiveTr
     if response.status() == StatusCode::NOT_FOUND {
         return Err("Archive item was not found.".into());
     }
+    if !response.status().is_success() {
+        return Err(format!("Internet Archive returned {}", response.status()));
+    }
     let value: Value = response
         .json()
         .await
@@ -454,28 +488,29 @@ pub async fn get_archive_item_tracks(identifier: String) -> Result<Vec<ArchiveTr
         };
         let original = string_field(f.get("original"));
         let key = if original.is_empty() {
-            name.trim_end_matches(".mp3")
-                .trim_end_matches(".flac")
-                .to_string()
+            strip_audio_ext(&name).to_string()
         } else {
             original
         };
-        let encoded: String = url::form_urlencoded::byte_serialize(name.as_bytes()).collect();
-        let Some(playback_url) = safe_remote_url(
-            &format!("https://archive.org/download/{identifier}/{encoded}"),
-            false,
-        ) else {
+        let mut download_url =
+            match Url::parse(&format!("https://archive.org/download/{identifier}/")) {
+                Ok(u) => u,
+                Err(_) => continue,
+            };
+        if let Ok(mut segments) = download_url.path_segments_mut() {
+            for seg in name.split('/').filter(|s| !s.is_empty()) {
+                segments.push(seg);
+            }
+        } else {
+            continue;
+        }
+        let Some(playback_url) = safe_remote_url(download_url.as_str(), false) else {
             continue;
         };
         let title = {
             let t = string_field(f.get("title"));
             if t.is_empty() {
-                name.rsplit('/')
-                    .next()
-                    .unwrap_or(&name)
-                    .trim_end_matches(".mp3")
-                    .trim_end_matches(".flac")
-                    .to_string()
+                strip_audio_ext(name.rsplit('/').next().unwrap_or(&name)).to_string()
             } else {
                 t
             }

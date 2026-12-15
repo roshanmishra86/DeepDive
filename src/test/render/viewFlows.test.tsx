@@ -85,8 +85,6 @@ function resetAppStore() {
   useAppStore.setState({
     view: 'today',
     accent: DEFAULT_ACCENT,
-    timerStyle: 'ring',
-    repeatStyle: 'chip',
     settingsOpen: false,
     sessionOpen: false,
   })

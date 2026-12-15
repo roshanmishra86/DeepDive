@@ -175,8 +175,10 @@ export function InboxToolbar({
           </button>
 
           {filterMenuOpen && (
-            <div className="inbox-dropdown-menu">
-              <div
+            <div className="inbox-dropdown-menu" role="menu">
+              <button
+                type="button"
+                role="menuitem"
                 className={`inbox-dropdown-item ${energyFilter === 'all' && completedFilter === 'all' ? 'inbox-dropdown-item-active' : ''}`}
                 onClick={() => {
                   onEnergyFilterChange('all')
@@ -185,9 +187,11 @@ export function InboxToolbar({
                 }}
               >
                 Filter: All
-              </div>
+              </button>
               <div className="inbox-dropdown-divider" />
-              <div
+              <button
+                type="button"
+                role="menuitem"
                 className={`inbox-dropdown-item ${energyFilter === 'high' ? 'inbox-dropdown-item-active' : ''}`}
                 onClick={() => {
                   onEnergyFilterChange('high')
@@ -195,8 +199,10 @@ export function InboxToolbar({
                 }}
               >
                 Energy: High
-              </div>
-              <div
+              </button>
+              <button
+                type="button"
+                role="menuitem"
                 className={`inbox-dropdown-item ${energyFilter === 'medium' ? 'inbox-dropdown-item-active' : ''}`}
                 onClick={() => {
                   onEnergyFilterChange('medium')
@@ -204,8 +210,10 @@ export function InboxToolbar({
                 }}
               >
                 Energy: Medium
-              </div>
-              <div
+              </button>
+              <button
+                type="button"
+                role="menuitem"
                 className={`inbox-dropdown-item ${energyFilter === 'low' ? 'inbox-dropdown-item-active' : ''}`}
                 onClick={() => {
                   onEnergyFilterChange('low')
@@ -213,11 +221,13 @@ export function InboxToolbar({
                 }}
               >
                 Energy: Low
-              </div>
+              </button>
               {onCompletedFilterChange && (
                 <>
                   <div className="inbox-dropdown-divider" />
-                  <div
+                  <button
+                    type="button"
+                    role="menuitem"
                     className={`inbox-dropdown-item ${completedFilter === 'active' ? 'inbox-dropdown-item-active' : ''}`}
                     onClick={() => {
                       onCompletedFilterChange('active')
@@ -225,8 +235,10 @@ export function InboxToolbar({
                     }}
                   >
                     Status: Active only
-                  </div>
-                  <div
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
                     className={`inbox-dropdown-item ${completedFilter === 'done' ? 'inbox-dropdown-item-active' : ''}`}
                     onClick={() => {
                       onCompletedFilterChange('done')
@@ -234,7 +246,7 @@ export function InboxToolbar({
                     }}
                   >
                     Status: Completed only
-                  </div>
+                  </button>
                 </>
               )}
             </div>
@@ -256,8 +268,10 @@ export function InboxToolbar({
           </button>
 
           {sortMenuOpen && (
-            <div className="inbox-dropdown-menu">
-              <div
+            <div className="inbox-dropdown-menu" role="menu">
+              <button
+                type="button"
+                role="menuitem"
                 className={`inbox-dropdown-item ${sortKey === 'added' ? 'inbox-dropdown-item-active' : ''}`}
                 onClick={() => {
                   onSortChange('added')
@@ -265,8 +279,10 @@ export function InboxToolbar({
                 }}
               >
                 Sort: Added
-              </div>
-              <div
+              </button>
+              <button
+                type="button"
+                role="menuitem"
                 className={`inbox-dropdown-item ${sortKey === 'priority' ? 'inbox-dropdown-item-active' : ''}`}
                 onClick={() => {
                   onSortChange('priority')
@@ -274,8 +290,10 @@ export function InboxToolbar({
                 }}
               >
                 Sort: Energy (Priority)
-              </div>
-              <div
+              </button>
+              <button
+                type="button"
+                role="menuitem"
                 className={`inbox-dropdown-item ${sortKey === 'estimate' ? 'inbox-dropdown-item-active' : ''}`}
                 onClick={() => {
                   onSortChange('estimate')
@@ -283,8 +301,10 @@ export function InboxToolbar({
                 }}
               >
                 Sort: Estimate (Duration)
-              </div>
-              <div
+              </button>
+              <button
+                type="button"
+                role="menuitem"
                 className={`inbox-dropdown-item ${sortKey === 'title' ? 'inbox-dropdown-item-active' : ''}`}
                 onClick={() => {
                   onSortChange('title')
@@ -292,7 +312,7 @@ export function InboxToolbar({
                 }}
               >
                 Sort: Alphabetical
-              </div>
+              </button>
             </div>
           )}
         </div>
@@ -311,8 +331,10 @@ export function InboxToolbar({
           </button>
 
           {actionsMenuOpen && (
-            <div className="inbox-dropdown-menu inbox-dropdown-menu-right">
-              <div
+            <div className="inbox-dropdown-menu inbox-dropdown-menu-right" role="menu">
+              <button
+                type="button"
+                role="menuitem"
                 className="inbox-dropdown-item"
                 onClick={() => {
                   onOpenImportTodo()
@@ -321,8 +343,10 @@ export function InboxToolbar({
               >
                 <ArrowRight size={13} />
                 <span>Import from TODO</span>
-              </div>
-              <div
+              </button>
+              <button
+                type="button"
+                role="menuitem"
                 className="inbox-dropdown-item"
                 onClick={() => {
                   onOpenIncompleteYesterday()
@@ -331,9 +355,11 @@ export function InboxToolbar({
               >
                 <Clock size={13} />
                 <span>Show incomplete from yesterday</span>
-              </div>
+              </button>
               <div className="inbox-dropdown-divider" />
-              <div
+              <button
+                type="button"
+                role="menuitem"
                 className="inbox-dropdown-item inbox-dropdown-item-danger"
                 onClick={() => {
                   onShutdownDay()
@@ -342,7 +368,7 @@ export function InboxToolbar({
               >
                 <Power size={13} />
                 <span>Shut down day</span>
-              </div>
+              </button>
             </div>
           )}
         </div>

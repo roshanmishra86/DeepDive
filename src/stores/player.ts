@@ -104,6 +104,7 @@ interface PlayerState {
 let persistenceDriver: SqlDriver | null = null
 let audio: HTMLAudioElement | null = null
 let fadeTimer: ReturnType<typeof setInterval> | null = null
+let playRequestSeq = 0
 
 const FADE_STEP_MS = 100
 
@@ -229,7 +230,7 @@ async function playQueueFrom(from: number, wrap: boolean): Promise<boolean> {
 function applyLoopFlag() {
   if (!audio) return
   const state = usePlayerStore.getState()
-  audio.loop = state.repeatMode === 'one'
+  audio.loop = !state.currentItem?.live && state.repeatMode === 'one'
 }
 
 function handleEnded() {
@@ -289,6 +290,7 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
       await get().playItem({ key:`${sourceKind}:${track.sourceId ?? track.id}`, trackId:track.id, sourceKind, sourceId:track.sourceId ?? null, title:track.displayName, creator:track.creator ?? null, category:track.category, playbackUrl:track.playbackUrl, artworkUrl:track.artworkUrl ?? null, sourcePageUrl:track.sourcePageUrl ?? null, country:track.country ?? null, codec:track.codec ?? null, bitrate:track.bitrate ?? null, licenseUrl:track.licenseUrl ?? null, tags:track.tags ?? [], durationSec:track.durationSec, live:sourceKind === 'radio', isHttp:track.playbackUrl.startsWith('http://') }, queueIndex)
       return
     }
+    const req = ++playRequestSeq
     const el = ensureAudio()
     clearFade()
     const { fadeInSec } = useLibraryStore.getState()
@@ -336,24 +338,43 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
     el.volume = fadeInSec > 0 ? 0 : target
     try {
       await el.play()
+      if (req !== playRequestSeq) return
       set({ playing: true })
       startFadeIn(el, target, fadeInSec)
     } catch (err) {
+      if (req !== playRequestSeq) return
       handlePlayRejection(el, err)
     }
   },
 
   playItem: async (initial, queueIndex) => {
+    const req = ++playRequestSeq
     const el = ensureAudio(); clearFade(); let item = initial; let fallback = false
     if (item.sourceKind === 'radio' && item.sourceId) {
-      try { item = radioPlayable(await refreshRadioStation(item.sourceId), item.trackId); if (item.trackId !== null) void useLibraryStore.getState().saveRemote(item) }
-      catch { fallback = true }
+      try {
+        const refreshed = await refreshRadioStation(item.sourceId)
+        if (req !== playRequestSeq) return
+        item = radioPlayable(refreshed, item.trackId)
+        if (item.trackId !== null) void useLibraryStore.getState().saveRemote(item)
+      } catch {
+        if (req !== playRequestSeq) return
+        fallback = true
+      }
     }
+    if (req !== playRequestSeq) return
     set({ trackId:item.trackId, trackName:item.title, trackMeta:[item.creator || item.country, item.codec && `${item.codec}${item.bitrate ? ` · ${item.bitrate} kbps` : ''}`].filter(Boolean).join(' · '), currentItem:item, sourceError:fallback ? 'Station refresh failed — using its last known stream.' : null, playing:false, positionSec:0, durationSec:item.durationSec ?? 0, missing:false, restPaused:false, queueIndex:queueIndex ?? get().queue.findIndex((q) => typeof q !== 'number' && q.key === item.key) })
     if (!el) return
     applyLoopFlag(); el.loop = !item.live && get().repeatMode === 'one'; el.src = item.playbackUrl; el.volume = get().volume / 100
-    try { await el.play(); set({ playing:true }); if (item.sourceKind === 'radio' && item.sourceId) void reportRadioClick(item.sourceId).catch(() => undefined) }
-    catch (err) { handlePlayRejection(el, err); set({ sourceError:item.live ? 'This station is offline or its stream is unsupported.' : 'This recording could not be played.' }) }
+    try {
+      await el.play()
+      if (req !== playRequestSeq) return
+      set({ playing:true })
+      if (item.sourceKind === 'radio' && item.sourceId) void reportRadioClick(item.sourceId).catch(() => undefined)
+    } catch (err) {
+      if (req !== playRequestSeq) return
+      handlePlayRejection(el, err)
+      set({ sourceError:item.live ? 'This station is offline or its stream is unsupported.' : 'This recording could not be played.' })
+    }
   },
 
   togglePlay: async () => {
@@ -439,7 +460,7 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
     applyLoopFlag()
     // Nothing loaded: the first queued track starts straight away, so the
     // queue button doubles as "play this" on an idle player.
-    if (trackId === null) {
+    if (trackId === null && !get().currentItem) {
       await get().playTrack(track, nextQueue.length - 1)
     } else if (trackId === track.id) {
       // The playing track was just queued — anchor the queue on it.
@@ -455,6 +476,7 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
   removeQueueKey: (key) => {
     const { queue, queueIndex } = get(); const index = queue.findIndex((q) => typeof q !== 'number' && q.key === key); if (index < 0) return
     const next = queue.filter((_, i) => i !== index); set({ queue:next, queueIndex:next.length === 0 ? -1 : index > queueIndex ? queueIndex : queueIndex - 1 })
+    applyLoopFlag()
   },
 
   reorderQueue: (from, to) => {
@@ -492,6 +514,7 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
   },
 
   stop: () => {
+    ++playRequestSeq
     clearFade()
     if (audio) audio.pause()
     set({

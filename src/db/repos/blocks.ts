@@ -331,13 +331,13 @@ export async function reorderBlocks(
   day: string,
   orderedIds: number[]
 ): Promise<void> {
-  for (let i = 0; i < orderedIds.length; i++) {
-    await driver.execute('UPDATE day_block SET sort = ? WHERE id = ? AND day = ?', [
-      i,
-      orderedIds[i],
-      day,
-    ])
-  }
+  if (orderedIds.length === 0) return
+  await driver.transaction(
+    orderedIds.map((id, i) => ({
+      sql: 'UPDATE day_block SET sort = ? WHERE id = ? AND day = ?',
+      params: [i, id, day],
+    }))
+  )
 }
 
 export async function listBlocksForRange(
@@ -427,18 +427,17 @@ export async function applyTemplateToDay(
   templateId: number,
   day: string
 ): Promise<void> {
-  // Delete existing blocks for this day
-  await driver.execute('DELETE FROM day_block WHERE day = ?', [day])
-
-  // Copy template blocks to day blocks
-  await driver.execute(
-    `INSERT INTO day_block (day, task_id, subtask_id, title, kind, start_min, duration_min, pomodoros, sort)
-     SELECT ?, NULL, NULL, title, kind, start_min, duration_min, pomodoros, sort
-     FROM template_block
-     WHERE template_id = ?
-     ORDER BY sort`,
-    [day, templateId]
-  )
+  await driver.transaction([
+    { sql: 'DELETE FROM day_block WHERE day = ?', params: [day] },
+    {
+      sql: `INSERT INTO day_block (day, task_id, subtask_id, title, kind, start_min, duration_min, pomodoros, sort, tags)
+            SELECT ?, NULL, NULL, title, kind, start_min, duration_min, pomodoros, sort, COALESCE(tag, '')
+            FROM template_block
+            WHERE template_id = ?
+            ORDER BY sort`,
+      params: [day, templateId],
+    },
+  ])
 }
 
 export interface DayTotals {

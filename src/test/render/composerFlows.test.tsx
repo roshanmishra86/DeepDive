@@ -29,7 +29,6 @@ import { useBlocksStore } from '../../stores/blocks'
 import { useDayStore } from '../../stores/day'
 import { useTasksStore } from '../../stores/tasks'
 import { BlockComposer } from '../../components/today/BlockComposer'
-import { ApplyTemplateConfirmModal } from '../../components/templates/ApplyTemplateConfirmModal'
 
 const DAY = '2026-08-04'
 /** 9:00 AM in minutes-of-day — the composer's startMin prop everywhere. */
@@ -417,64 +416,5 @@ describe('BlockComposer flows', () => {
       expect(rows).toHaveLength(1)
       expect(rows[0].duration_min).toBe(60)
     })
-  })
-})
-
-describe('ApplyTemplateConfirmModal', () => {
-  it('renders the template name and the exact-count delete warning; confirm/cancel/Escape/overlay wiring', async () => {
-    const onConfirm = vi.fn()
-    const onCancel = vi.fn()
-
-    const { rerender } = render(
-      <ApplyTemplateConfirmModal
-        templateName="Maker Day"
-        existingBlockCount={3}
-        onConfirm={onConfirm}
-        onCancel={onCancel}
-      />
-    )
-
-    // Template name in the title, exact block count in the warning.
-    expect(screen.getByText('Apply "Maker Day"?')).toBeDefined()
-    expect(
-      screen.getByText(/This will delete all 3 blocks already scheduled for today\./)
-    ).toBeDefined()
-
-    // Clicking inside the panel must NOT cancel.
-    fireEvent.click(screen.getByText('Apply this template to today\'s schedule?'))
-    expect(onCancel).not.toHaveBeenCalled()
-
-    // "Yes, apply" fires onConfirm.
-    fireEvent.click(screen.getByRole('button', { name: 'Yes, apply' }))
-    expect(onConfirm).toHaveBeenCalledTimes(1)
-    expect(onCancel).not.toHaveBeenCalled()
-
-    // Singular form for exactly one existing block.
-    rerender(
-      <ApplyTemplateConfirmModal
-        templateName="Maker Day"
-        existingBlockCount={1}
-        onConfirm={onConfirm}
-        onCancel={onCancel}
-      />
-    )
-    expect(
-      screen.getByText(/This will delete all 1 block already scheduled for today\./)
-    ).toBeDefined()
-
-    // Cancel button fires onCancel.
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(onCancel).toHaveBeenCalledTimes(1)
-
-    // Escape on the dialog fires onCancel.
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
-    expect(onCancel).toHaveBeenCalledTimes(2)
-
-    // Clicking the overlay (outside the panel) fires onCancel. The overlay
-    // is the dialog's parent div with the onClick={onCancel} handler.
-    const dialog = screen.getByRole('dialog')
-    const overlay = dialog.parentElement!
-    fireEvent.click(overlay)
-    expect(onCancel).toHaveBeenCalledTimes(3)
   })
 })

@@ -299,12 +299,13 @@ export async function reorderTemplateBlocks(
   templateId: number,
   orderedIds: number[]
 ): Promise<void> {
-  for (let i = 0; i < orderedIds.length; i++) {
-    await driver.execute(
-      'UPDATE template_block SET sort = ? WHERE id = ? AND template_id = ?',
-      [i, orderedIds[i], templateId]
-    )
-  }
+  if (orderedIds.length === 0) return
+  await driver.transaction(
+    orderedIds.map((id, i) => ({
+      sql: 'UPDATE template_block SET sort = ? WHERE id = ? AND template_id = ?',
+      params: [i, id, templateId],
+    }))
+  )
 }
 
 // Phase 6 F1 (TASKS.md): moveBlock used to persist changed startMin values
@@ -418,7 +419,7 @@ export async function duplicateTemplate(driver: SqlDriver, id: number): Promise<
     },
     {
       sql: `INSERT INTO template_block (template_id, title, kind, start_min, duration_min, pomodoros, sort, tag)
-            SELECT last_insert_rowid(), title, kind, start_min, duration_min, pomodoros, sort, tag
+            SELECT (SELECT MAX(id) FROM template), title, kind, start_min, duration_min, pomodoros, sort, tag
             FROM template_block
             WHERE template_id = ?
             ORDER BY sort`,
@@ -446,22 +447,21 @@ export async function saveDayAsTemplate(
       ? blockRows[0].start_min
       : DEFAULT_TEMPLATE_START_MIN
 
-  // Create template
-  const templateResult = await driver.execute(
-    'INSERT INTO template (name, description, start_min, weekdays) VALUES (?, ?, ?, ?)',
-    [name, description ?? '', startMin, 0]
-  )
-  const templateId = templateResult.lastInsertId
+  // Create template and copy blocks atomically in one transaction
+  const [templateInsert] = await driver.transaction([
+    {
+      sql: 'INSERT INTO template (name, description, start_min, weekdays) VALUES (?, ?, ?, ?)',
+      params: [name, description ?? '', startMin, 0],
+    },
+    {
+      sql: `INSERT INTO template_block (template_id, title, kind, start_min, duration_min, pomodoros, sort, tag)
+            SELECT (SELECT MAX(id) FROM template), title, kind, start_min, duration_min, pomodoros, sort, COALESCE(tags, '')
+            FROM day_block
+            WHERE day = ?
+            ORDER BY sort`,
+      params: [day],
+    },
+  ])
 
-  // Copy blocks from day_block to template_block
-  await driver.execute(
-    `INSERT INTO template_block (template_id, title, kind, start_min, duration_min, pomodoros, sort)
-     SELECT ?, title, kind, start_min, duration_min, pomodoros, sort
-     FROM day_block
-     WHERE day = ?
-     ORDER BY sort`,
-    [templateId, day]
-  )
-
-  return templateId
+  return templateInsert.lastInsertId
 }
