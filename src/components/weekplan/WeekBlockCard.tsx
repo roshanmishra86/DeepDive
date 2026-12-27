@@ -25,11 +25,11 @@ const KIND_COLORS: Record<BlockKind, string> = {
 // "Important" / "Urgent" tag labels rather than the long QUADRANTS
 // sentence-style labels (those are for the TODO group header, not a card
 // chip).
-const QUADRANT_CHIP_LABEL: Record<Quadrant, string> = {
+const QUADRANT_CHIP_LABEL: Record<Quadrant, string | null> = {
   do: 'Important · Urgent',
   plan: 'Important',
   delegate: 'Urgent',
-  drop: 'Neither',
+  drop: null,
 }
 
 interface WeekBlockCardProps {

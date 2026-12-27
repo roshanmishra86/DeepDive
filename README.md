@@ -63,7 +63,7 @@ node scripts/check-css-classes.mjs              # CSS class resolution
 has no rule in `src/styles/`. It exists because three components shipped
 referencing classes that were never written, and every other gate passed on
 all three: unstyled markup is valid TypeScript, valid CSS, and renders
-without error. It reads static, template-literal and string-expression
+without error. It reads static, template-literal, ternary, and array-join
 `className` forms. Add genuinely style-free classes to the allowlist at the
 top of the script, with a reason.
 

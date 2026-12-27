@@ -306,6 +306,21 @@ export function nextFreeStart<T extends Schedulable>(blocks: T[], fromMin: numbe
 }
 
 /**
+ * `nextFreeStart` for tasks dropped into a day without a chosen time (quick
+ * capture, TODO import). When the free slot would run past midnight the block
+ * is pinned to the end of the day instead: overlapping a neighbour is
+ * recoverable, a start time belonging to tomorrow is not.
+ */
+export function nextFreeStartWithinDay<T extends Schedulable>(
+  blocks: T[],
+  fromMin: number,
+  durationMin: number
+): number {
+  const latestStart = Math.max(0, 24 * 60 - durationMin)
+  return Math.min(nextFreeStart(blocks, fromMin, durationMin), latestStart)
+}
+
+/**
  * Maximum whole pomodoros (25 min focus + 5 min rest = 30 min) that fit in
  * durationMin. Matches FOCUS_SEC/REST_SEC in src/stores/timer.ts.
  */
@@ -635,8 +650,8 @@ export function initialComposerDraft(
     repeat: 'once',
     trackId: null,
     quiet: false,
-    important: false,
-    urgent: false,
+    important: linkedTask?.important ?? false,
+    urgent: linkedTask?.urgent ?? false,
   }
 }
 

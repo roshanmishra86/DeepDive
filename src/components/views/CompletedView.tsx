@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTasksStore } from '../../stores/tasks'
 import { useAppStore } from '../../stores/app'
+import { useDayStore } from '../../stores/day'
 import { openDatabase } from '../../db/index'
+import { fromDayKey } from '../../lib/time'
+import { isEmptyNote, notePlainText } from '../../lib/richText'
 import type { Task } from '../../db/types'
 import {
   getCompletedTasks,
@@ -36,6 +39,13 @@ export function CompletedView() {
   const removeTaskAction = useTasksStore((s) => s.removeTask)
   const setView = useAppStore((s) => s.setView)
   const openPlan = useAppStore((s) => s.openPlan)
+  const currentDay = useDayStore((s) => s.currentDay)
+  const nowMin = useDayStore((s) => s.nowMin)
+  const now = useMemo(() => {
+    const date = fromDayKey(currentDay)
+    date.setMinutes(nowMin)
+    return date
+  }, [currentDay, nowMin])
 
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
@@ -258,6 +268,8 @@ export function CompletedView() {
                 const summary = getCompletedTaskSummary(task, subtasks)
                 const completionTime = task.completedAt ?? task.archivedAt ?? task.createdAt
                 const formattedDate = formatCompletionDate(completionTime)
+                const hasNotes = Boolean(task.notes && !isEmptyNote(task.notes))
+                const plainNotes = hasNotes ? notePlainText(task.notes).trim() : ''
                 const isNotesExpanded = expandedNotesTaskId === task.id
                 const isSubtasksExpanded = expandedSubtasksTaskId === task.id
 
@@ -365,7 +377,7 @@ export function CompletedView() {
                           )}
 
                           {/* Notes toggle button if notes exist */}
-                          {task.notes && (
+                          {hasNotes && (
                             <button
                               type="button"
                               className={`completed-pill completed-notes-toggle-pill${isNotesExpanded ? ' active' : ''}`}
@@ -381,16 +393,16 @@ export function CompletedView() {
                         </div>
 
                         {/* Collapsible Notes Preview */}
-                        {task.notes && isNotesExpanded && (
+                        {hasNotes && isNotesExpanded && (
                           <div className="completed-notes-preview">
-                            <div className="completed-notes-text">{task.notes}</div>
+                            <div className="completed-notes-text">{plainNotes}</div>
                           </div>
                         )}
 
                         {/* Collapsible Subtasks */}
                         {subtasks.length > 0 && isSubtasksExpanded && (
                           <div className="completed-subtasks-container">
-                            <SubtaskList task={task} now={new Date()} />
+                            <SubtaskList task={task} now={now} />
                           </div>
                         )}
                       </div>
@@ -400,7 +412,7 @@ export function CompletedView() {
                     <div className="completed-card-actions">
                       <button
                         type="button"
-                        className="btn-icon completed-action-btn"
+                        className="completed-action-btn"
                         onClick={() => void handleRestore(task)}
                         title="Restore task to active work"
                         aria-label={`Restore ${task.title}`}

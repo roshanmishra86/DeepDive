@@ -25,14 +25,10 @@ import { WeekRolloverModal } from '../weekplan/WeekRolloverModal'
 import { BlockComposer } from '../today/BlockComposer'
 import { Plus } from '@phosphor-icons/react/dist/csr/Plus'
 import { Clock } from '@phosphor-icons/react/dist/csr/Clock'
-import { ChartBar } from '@phosphor-icons/react/dist/csr/ChartBar'
-import { CalendarBlank } from '@phosphor-icons/react/dist/csr/CalendarBlank'
-import { CheckCircle } from '@phosphor-icons/react/dist/csr/CheckCircle'
-import { CaretRight } from '@phosphor-icons/react/dist/csr/CaretRight'
 
 type ComposerState =
   | { mode: 'closed' }
-  | { mode: 'new'; day: string; startMin: number }
+  | { mode: 'new'; day: string; startMin: number; taskId?: number | null }
   | { mode: 'edit'; day: string; blockId: number }
 
 interface DraggingBlock {
@@ -277,9 +273,7 @@ export function WeekPlanView() {
               onPlanBlock={(day, taskId) => {
                 const fromMin = day === currentDay ? nowMin : 0
                 const startMin = nextFreeStart(blocksByDay[day] ?? [], fromMin, 30)
-                setComposerState({ mode: 'new', day, startMin })
-                // If a task is passed, we could also open editor or prefill
-                void taskId
+                setComposerState({ mode: 'new', day, startMin, taskId: taskId ?? null })
               }}
             />
           </div>
@@ -297,58 +291,6 @@ export function WeekPlanView() {
               </div>
               <WeekAllocationDonut allocation={allocation} />
             </section>
-
-            <section className="week-footer-card">
-              <div className="week-footer-card-header">
-                <div className="week-footer-card-badge" aria-hidden="true">
-                  <ChartBar size={18} weight="bold" />
-                </div>
-                <div>
-                  <h3 className="week-footer-title">Weekly insights</h3>
-                  <p className="week-footer-sub">A quick look at your week's plan.</p>
-                </div>
-              </div>
-              <div className="week-insights-list">
-                <div className="week-insight-row">
-                  <div className="week-insight-icon" aria-hidden="true">
-                    <CalendarBlank size={16} />
-                  </div>
-                  <div className="week-insight-text">
-                    <span className="week-insight-title">{stats.blocksScheduled} tasks scheduled</span>
-                    <span className="week-insight-sub">Across 7 days</span>
-                  </div>
-                  <CaretRight size={14} className="week-insight-arrow" />
-                </div>
-
-                <div className="week-insight-row">
-                  <div className="week-insight-icon" aria-hidden="true">
-                    <Clock size={16} />
-                  </div>
-                  <div className="week-insight-text">
-                    <span className="week-insight-title">{stats.focusHours.toFixed(1)} hours of focus time</span>
-                    <span className="week-insight-sub">
-                      {weeklyGoalMin > 0
-                        ? `${Math.round((stats.focusHours / (weeklyGoalMin / 60)) * 100)}% of ${(weeklyGoalMin / 60).toFixed(0)} h goal`
-                        : 'of goal'}
-                    </span>
-                  </div>
-                  <CaretRight size={14} className="week-insight-arrow" />
-                </div>
-
-                <div className="week-insight-row">
-                  <div className="week-insight-icon" aria-hidden="true">
-                    <CheckCircle size={16} />
-                  </div>
-                  <div className="week-insight-text">
-                    <span className="week-insight-title">
-                      Estimated {stats.completionEstimate !== null ? `${stats.completionEstimate}%` : '—'} completion
-                    </span>
-                    <span className="week-insight-sub">Based on your current plan</span>
-                  </div>
-                  <CaretRight size={14} className="week-insight-arrow" />
-                </div>
-              </div>
-            </section>
           </div>
         </div>
       </div>
@@ -362,10 +304,11 @@ export function WeekPlanView() {
 
       {composerState.mode !== 'closed' && (
         <BlockComposer
-          key={composerState.mode === 'edit' ? `edit-${composerState.day}-${composerState.blockId}` : `new-${composerState.day}`}
+          key={composerState.mode === 'edit' ? `edit-${composerState.day}-${composerState.blockId}` : `new-${composerState.day}-${composerState.taskId ?? 'none'}`}
           blockId={composerState.mode === 'edit' ? composerState.blockId : null}
           startMin={composerState.mode === 'new' ? composerState.startMin : 0}
           day={composerState.day}
+          initialTaskId={composerState.mode === 'new' ? composerState.taskId ?? null : null}
           onDone={closeComposer}
         />
       )}

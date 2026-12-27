@@ -10,8 +10,6 @@ describe('useAppStore', () => {
     useAppStore.setState({
       view: 'today',
       accent: DEFAULT_ACCENT,
-      timerStyle: 'ring',
-      repeatStyle: 'chip',
       weeklyGoalMin: DEFAULT_WEEKLY_GOAL_MIN,
       settingsOpen: false,
       sessionOpen: false,
@@ -23,8 +21,6 @@ describe('useAppStore', () => {
       const state = useAppStore.getState()
       expect(state.view).toBe('today')
       expect(state.accent).toBe(DEFAULT_ACCENT)
-      expect(state.timerStyle).toBe('ring')
-      expect(state.repeatStyle).toBe('chip')
       expect(state.weeklyGoalMin).toBe(DEFAULT_WEEKLY_GOAL_MIN)
       expect(state.settingsOpen).toBe(false)
       expect(state.sessionOpen).toBe(false)
@@ -80,44 +76,6 @@ describe('useAppStore', () => {
       expect(useAppStore.getState().accent).toBe('blue')
       useAppStore.getState().setAccent('sienna')
       expect(useAppStore.getState().accent).toBe('sienna')
-    })
-  })
-
-  describe('setTimerStyle', () => {
-    it('changes timer style to "numeric"', () => {
-      useAppStore.getState().setTimerStyle('numeric')
-      expect(useAppStore.getState().timerStyle).toBe('numeric')
-    })
-
-    it('changes timer style to "bar"', () => {
-      useAppStore.getState().setTimerStyle('bar')
-      expect(useAppStore.getState().timerStyle).toBe('bar')
-    })
-
-    it('can switch between timer styles', () => {
-      useAppStore.getState().setTimerStyle('numeric')
-      expect(useAppStore.getState().timerStyle).toBe('numeric')
-      useAppStore.getState().setTimerStyle('bar')
-      expect(useAppStore.getState().timerStyle).toBe('bar')
-    })
-  })
-
-  describe('setRepeatStyle', () => {
-    it('changes repeat style to "icon"', () => {
-      useAppStore.getState().setRepeatStyle('icon')
-      expect(useAppStore.getState().repeatStyle).toBe('icon')
-    })
-
-    it('changes repeat style to "none"', () => {
-      useAppStore.getState().setRepeatStyle('none')
-      expect(useAppStore.getState().repeatStyle).toBe('none')
-    })
-
-    it('can switch between repeat styles', () => {
-      useAppStore.getState().setRepeatStyle('icon')
-      expect(useAppStore.getState().repeatStyle).toBe('icon')
-      useAppStore.getState().setRepeatStyle('none')
-      expect(useAppStore.getState().repeatStyle).toBe('none')
     })
   })
 
@@ -192,8 +150,6 @@ describe('useAppStore', () => {
       useAppStore.setState({
         view: 'today',
         accent: DEFAULT_ACCENT,
-        timerStyle: 'ring',
-        repeatStyle: 'chip',
         weeklyGoalMin: DEFAULT_WEEKLY_GOAL_MIN,
         settingsOpen: false,
         sessionOpen: false,
@@ -213,8 +169,6 @@ describe('useAppStore', () => {
       await useAppStore.getState().hydrate(driver)
       const state = useAppStore.getState()
       expect(state.accent).toBe('green')
-      expect(state.timerStyle).toBe('ring')
-      expect(state.repeatStyle).toBe('chip')
       expect(state.weeklyGoalMin).toBe(900)
     })
 
@@ -231,12 +185,6 @@ describe('useAppStore', () => {
         "UPDATE setting SET value = 'not-a-real-accent' WHERE key = 'accent'"
       )
       await driver.execute(
-        "UPDATE setting SET value = 'not-a-real-timer-style' WHERE key = 'timerStyle'"
-      )
-      await driver.execute(
-        "UPDATE setting SET value = 'not-a-real-repeat-style' WHERE key = 'repeatStyle'"
-      )
-      await driver.execute(
         "UPDATE setting SET value = 'not-a-number' WHERE key = 'weeklyGoalMin'"
       )
 
@@ -244,8 +192,6 @@ describe('useAppStore', () => {
 
       const state = useAppStore.getState()
       expect(state.accent).toBe(DEFAULT_ACCENT)
-      expect(state.timerStyle).toBe('ring')
-      expect(state.repeatStyle).toBe('chip')
       expect(state.weeklyGoalMin).toBe(DEFAULT_WEEKLY_GOAL_MIN)
     })
 
@@ -255,15 +201,13 @@ describe('useAppStore', () => {
         select: () => Promise.reject(new Error('boom')),
         transaction: () => Promise.reject(new Error('boom')),
       }
-      useAppStore.setState({ accent: 'blue', timerStyle: 'numeric', repeatStyle: 'icon', weeklyGoalMin: 600 })
+      useAppStore.setState({ accent: 'blue', weeklyGoalMin: 600 })
 
       await expect(useAppStore.getState().hydrate(throwingDriver)).resolves.not.toThrow()
 
       // A failed hydrate must not corrupt whatever state was there before.
       const state = useAppStore.getState()
       expect(state.accent).toBe('blue')
-      expect(state.timerStyle).toBe('numeric')
-      expect(state.repeatStyle).toBe('icon')
       expect(state.weeklyGoalMin).toBe(600)
     })
 

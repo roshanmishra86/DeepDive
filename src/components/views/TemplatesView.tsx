@@ -1,11 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTemplatesStore } from '../../stores/templates'
-import { openDatabase } from '../../db/index'
 import { TemplatesHeader } from '../templates/TemplatesHeader'
-import { TemplatesStats } from '../templates/TemplatesStats'
 import { TemplateCatalog } from '../templates/TemplateCatalog'
 import { TemplateDetailView } from '../templates/TemplateDetailView'
-import { TemplateBottomCards } from '../templates/TemplateBottomCards'
 import { NewGtdTemplateModal } from '../templates/NewGtdTemplateModal'
 import { ImportTodoToTemplateModal } from '../templates/ImportTodoToTemplateModal'
 import { EditTemplateModal } from '../templates/EditTemplateModal'
@@ -23,32 +20,12 @@ export function TemplatesView() {
   const addBlock = useTemplatesStore((s) => s.addBlock)
   const removeBlock = useTemplatesStore((s) => s.removeBlock)
   const applyTemplateGtd = useTemplatesStore((s) => s.applyTemplateGtd)
-  const hydrate = useTemplatesStore((s) => s.hydrate)
   const loading = useTemplatesStore((s) => s.loading)
   const error = useTemplatesStore((s) => s.error)
 
   const [newTemplateOpen, setNewTemplateOpen] = useState(false)
   const [importTodoOpen, setImportTodoOpen] = useState(false)
   const [editTemplateOpen, setEditTemplateOpen] = useState(false)
-
-  // Hydrate on mount if empty
-  useEffect(() => {
-    let mounted = true
-    ;(async () => {
-      try {
-        const driver = await openDatabase()
-        if (!mounted) return
-        if (templates.length === 0) {
-          await hydrate(driver)
-        }
-      } catch (err) {
-        console.error('Failed to hydrate templates view:', err)
-      }
-    })()
-    return () => {
-      mounted = false
-    }
-  }, [hydrate, templates.length])
 
   const handleApply = async (dest?: TemplateDestination) => {
     if (!selectedId) return
@@ -82,13 +59,9 @@ export function TemplatesView() {
         <TemplatesHeader
           onNewTemplate={() => setNewTemplateOpen(true)}
           onImportTodo={() => setImportTodoOpen(true)}
-          onManageTags={() => {}}
         />
 
         {error && <div className="modal-error">{error}</div>}
-
-        {/* Top 4 Summary Stat Cards */}
-        <TemplatesStats templates={templates} />
 
         {/* Two-Column Middle Section (Catalog + Detail) */}
         <div className="tpl-workspace-grid">
@@ -125,12 +98,6 @@ export function TemplatesView() {
             </div>
           )}
         </div>
-
-        {/* Bottom Analytics & Guidance (3 Cards) */}
-        <TemplateBottomCards
-          templates={templates}
-          onSelectTemplate={(id) => void select(id)}
-        />
       </div>
 
       {/* Modals */}

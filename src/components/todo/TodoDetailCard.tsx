@@ -22,12 +22,17 @@ export function TodoDetailCard() {
   const [notesDraft, setNotesDraft] = useState('')
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('')
 
+  const title = task?.title
+  const notes = task?.notes
   useEffect(() => {
-    if (task) {
-      setTitleDraft(task.title)
-      setNotesDraft(notePlainText(task.notes))
-    }
-  }, [task?.id, task?.title, task?.notes])
+    setTitleDraft(title ?? '')
+  }, [selectedTaskId, title])
+  useEffect(() => {
+    setNotesDraft(notePlainText(notes ?? ''))
+  }, [selectedTaskId, notes])
+  useEffect(() => {
+    setNewSubtaskTitle('')
+  }, [selectedTaskId])
 
   if (!task) {
     return (

@@ -9,9 +9,7 @@ import { Folder } from '@phosphor-icons/react/dist/csr/Folder'
 import { CalendarBlank } from '@phosphor-icons/react/dist/csr/CalendarBlank'
 
 interface TodoGroupSectionProps {
-  id: string
   label: string
-  hint?: string
   colorTheme?: 'danger' | 'warn' | 'info' | 'muted'
   iconType?: 'star' | 'amber-star' | 'clock' | 'archive' | 'folder' | 'calendar'
   tasks: Task[]
@@ -33,7 +31,6 @@ interface TodoGroupSectionProps {
 
 export function TodoGroupSection({
   label,
-  hint,
   colorTheme = 'muted',
   iconType = 'star',
   tasks,
@@ -111,7 +108,6 @@ export function TodoGroupSection({
           </span>
           <span className="todo-accordion-icon">{renderIcon()}</span>
           <span className="todo-accordion-label">{label}</span>
-          {hint && <span className="todo-accordion-hint">{hint}</span>}
         </div>
 
         <span className="todo-accordion-count todo-group-count">{countLabel}</span>
@@ -119,32 +115,28 @@ export function TodoGroupSection({
 
       {!collapsed && (
         <div className="todo-accordion-tasks">
-          {tasks.length === 0 ? (
-            <div className="todo-accordion-empty">No tasks in this group</div>
-          ) : (
-            tasks.map((task) => (
-              <TodoTaskRow
-                key={task.id}
-                task={task}
-                now={now}
-                isSelected={selectedTaskId === task.id}
-                isFocused={focusedTaskId === task.id}
-                isExpanded={!!expandedTaskIds[task.id]}
-                isDragTarget={dropTargetId === task.id}
-                dragDisabledReason={dragDisabledReason}
-                subtasks={subtasksByTask[task.id] ?? []}
-                menuOpen={menuOpenTaskId === task.id}
-                onMenuToggle={(open) => setMenuOpenTaskId(open ? task.id : null)}
-                onSelect={() => onSelectTask(task.id)}
-                onToggleExpand={() => onToggleExpandTask(task.id)}
-                onEdit={() => onEditTask(task.id)}
-                onDragStart={() => onDragStartTask?.(task.id)}
-                onDragOver={() => onDragOverTask?.(task.id)}
-                onDrop={() => onDropOnTask?.(task.id)}
-                onDragEnd={onDragEndTask}
-              />
-            ))
-          )}
+          {tasks.map((task) => (
+            <TodoTaskRow
+              key={task.id}
+              task={task}
+              now={now}
+              isSelected={selectedTaskId === task.id}
+              isFocused={focusedTaskId === task.id}
+              isExpanded={!!expandedTaskIds[task.id]}
+              isDragTarget={dropTargetId === task.id}
+              dragDisabledReason={dragDisabledReason}
+              subtasks={subtasksByTask[task.id] ?? []}
+              menuOpen={menuOpenTaskId === task.id}
+              onMenuToggle={(open) => setMenuOpenTaskId(open ? task.id : null)}
+              onSelect={() => onSelectTask(task.id)}
+              onToggleExpand={() => onToggleExpandTask(task.id)}
+              onEdit={() => onEditTask(task.id)}
+              onDragStart={() => onDragStartTask?.(task.id)}
+              onDragOver={() => onDragOverTask?.(task.id)}
+              onDrop={() => onDropOnTask?.(task.id)}
+              onDragEnd={onDragEndTask}
+            />
+          ))}
         </div>
       )}
     </section>

@@ -15,7 +15,7 @@ export type AccentKey = keyof typeof ACCENTS
 export const DEFAULT_ACCENT: AccentKey = 'green'
 
 /** Applies the accent triplet to the given element's CSS custom properties. */
-export function applyAccent(key: AccentKey, target: Pick<HTMLElement, 'style'>): void {
+export function applyAccent(key: AccentKey, target: { style: Pick<CSSStyleDeclaration, 'setProperty'> }): void {
   const a = ACCENTS[key]
   target.style.setProperty('--accent', a.accent)
   target.style.setProperty('--accent-hover', a.hover)

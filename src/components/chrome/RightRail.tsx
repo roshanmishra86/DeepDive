@@ -13,13 +13,13 @@ import { activeWorkBlock, displayPomodoroTarget, isFreshCycle } from '../../lib/
 import { upcomingTasks, taskMeta } from '../../lib/todo'
 import { getTagPillClass } from '../../lib/inbox'
 import { useBlocksStore } from '../../stores/blocks'
+import { useDistractionsStore } from '../../stores/distractions'
 import { ArrowCounterClockwise } from '@phosphor-icons/react/dist/csr/ArrowCounterClockwise'
 import { X } from '@phosphor-icons/react/dist/csr/X'
 import { Play } from '@phosphor-icons/react/dist/csr/Play'
 import { Square } from '@phosphor-icons/react/dist/csr/Square'
 import { TodoQuickAddCard } from '../todo/TodoQuickAddCard'
 import { TodoDetailCard } from '../todo/TodoDetailCard'
-import { TodoTipsShortcuts } from '../todo/TodoTipsShortcuts'
 import { QuickApplyRailCard } from '../templates/QuickApplyRailCard'
 
 const EMPTY: Subtask[] = []
@@ -120,24 +120,16 @@ function PomodoroWidget() {
   )
 }
 
-// Stable ids for parked entries — a module-scope counter, not the array
-// index, so removing an entry doesn't reassign keys to the remaining items
-// and trigger React reconciliation bugs (e.g. an input mid-edit jumping to
-// the wrong row).
-let nextParkedId = 1
-
 function DistractionLog() {
-  const [parked, setParked] = useState<{ id: number; text: string }[]>([])
+  const parked = useDistractionsStore((s) => s.items)
+  const parkDistraction = useDistractionsStore((s) => s.park)
+  const removeDistraction = useDistractionsStore((s) => s.remove)
   const [draft, setDraft] = useState('')
 
   const park = () => {
     const text = draft.trim()
-    if (text) setParked((p) => [...p, { id: nextParkedId++, text }])
+    if (text) void parkDistraction(text)
     setDraft('')
-  }
-
-  const removeParked = (id: number) => {
-    setParked((p) => p.filter((entry) => entry.id !== id))
   }
 
   return (
@@ -156,7 +148,7 @@ function DistractionLog() {
               <button
                 type="button"
                 className="distraction-remove"
-                onClick={() => removeParked(id)}
+                onClick={() => void removeDistraction(id)}
                 aria-label={`Remove ${text}`}
                 data-testid={`distraction-remove-${id}`}
               >
@@ -211,7 +203,7 @@ function CurrentTaskCard() {
   const nowMin = useDayStore((s) => s.nowMin)
   const currentDay = useDayStore((s) => s.currentDay)
   const timerRunning = useTimerStore((s) => s.running)
-  const timerBlockTitle = useTimerStore((s) => s.blockTitle)
+  const timerBlockId = useTimerStore((s) => s.blockId)
   const timerElapsedSec = useTimerStore((s) => s.totalSec - s.remainingSec)
   const pomodorosDone = useTimerStore((s) => s.pomodorosDone)
   const pomodorosPerBlock = useTimerStore((s) => s.pomodorosPerBlock)
@@ -220,14 +212,16 @@ function CurrentTaskCard() {
 
   const workingBlock =
     blocks.find((b) => b.inboxGroup === 'working' && !b.completed) ??
-    (timerBlockTitle ? blocks.find((b) => b.title === timerBlockTitle && !b.completed) : null) ??
+    (timerBlockId !== null ? blocks.find((b) => b.id === timerBlockId && !b.completed) : null) ??
     activeWorkBlock(blocks, nowMin)
 
   if (!workingBlock) return null
 
+  const isAttached = timerBlockId === workingBlock.id
   const targetPomodoros = Math.max(1, pomodorosPerBlock)
   const currentPomodoroNum = Math.min(pomodorosDone + 1, targetPomodoros)
-  const totalSec = workingBlock.loggedSec ?? (timerRunning ? timerElapsedSec : 0)
+  const loggedSec = workingBlock.loggedSec ?? 0
+  const totalSec = loggedSec > 0 ? loggedSec : (timerRunning && isAttached ? timerElapsedSec : 0)
   const elapsedMin = Math.floor(totalSec / 60)
   const elapsedSec = totalSec % 60
   const elapsedStr = `${String(elapsedMin).padStart(2, '0')}:${String(elapsedSec).padStart(2, '0')}`
@@ -257,7 +251,7 @@ function CurrentTaskCard() {
         <span className="rail-current-meta">
           {elapsedStr} elapsed · Pomodoro {currentPomodoroNum} of {targetPomodoros}
         </span>
-        {timerRunning && timerBlockTitle === workingBlock.title ? (
+        {timerRunning && isAttached ? (
           <button
             type="button"
             className="rail-current-stop-btn"
@@ -324,7 +318,6 @@ export function RightRail({ onCollapse }: { onCollapse?: () => void }) {
           <div className="todo-rail-stack">
             <TodoQuickAddCard />
             <TodoDetailCard />
-            <TodoTipsShortcuts />
           </div>
         </div>
       ) : view === 'templates' ? (

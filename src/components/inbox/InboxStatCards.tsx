@@ -1,10 +1,6 @@
 import type { DayBlock } from '../../db/types'
 import { computeInboxMetrics, formatFocusTime } from '../../lib/inbox'
-import { Tray } from '@phosphor-icons/react/dist/csr/Tray'
-import { CheckCircle } from '@phosphor-icons/react/dist/csr/CheckCircle'
-import { Clock } from '@phosphor-icons/react/dist/csr/Clock'
 import { ArrowCounterClockwise } from '@phosphor-icons/react/dist/csr/ArrowCounterClockwise'
-import { CaretRight } from '@phosphor-icons/react/dist/csr/CaretRight'
 
 interface InboxStatCardsProps {
   blocks: DayBlock[]
@@ -16,68 +12,33 @@ export function InboxStatCards({ blocks, onOpenImportTodo }: InboxStatCardsProps
 
   return (
     <div className="inbox-stats-row">
-      <div className="inbox-stat-card">
-        <div className="inbox-stat-left">
-          <div className="inbox-stat-icon-wrap">
-            <Tray size={18} />
-          </div>
-          <div className="inbox-stat-info">
-            <span className="inbox-stat-val">{metrics.capturedToday}</span>
-            <span className="inbox-stat-label">tasks captured today</span>
-          </div>
-        </div>
-        <CaretRight size={14} className="inbox-stat-chevron" />
+      <div className="inbox-summary-metrics">
+        <span className="inbox-summary-item">
+          <strong className="inbox-summary-val">{metrics.capturedToday}</strong> captured
+        </span>
+        <span className="inbox-summary-sep" aria-hidden="true">·</span>
+        <span className="inbox-summary-item">
+          <strong className="inbox-summary-val">{metrics.completedToday}</strong> completed
+        </span>
+        <span className="inbox-summary-sep" aria-hidden="true">·</span>
+        <span className="inbox-summary-item">
+          <strong className="inbox-summary-val">{formatFocusTime(metrics.focusSecLogged)}</strong> focused
+        </span>
       </div>
 
-      <div className="inbox-stat-card">
-        <div className="inbox-stat-left">
-          <div className="inbox-stat-icon-wrap">
-            <CheckCircle size={18} />
-          </div>
-          <div className="inbox-stat-info">
-            <span className="inbox-stat-val">{metrics.completedToday}</span>
-            <span className="inbox-stat-label">completed today</span>
-          </div>
-        </div>
-        <CaretRight size={14} className="inbox-stat-chevron" />
-      </div>
-
-      <div className="inbox-stat-card">
-        <div className="inbox-stat-left">
-          <div className="inbox-stat-icon-wrap">
-            <Clock size={18} />
-          </div>
-          <div className="inbox-stat-info">
-            <span className="inbox-stat-val">{formatFocusTime(metrics.focusSecLogged)}</span>
-            <span className="inbox-stat-label">focus time logged</span>
-          </div>
-        </div>
-        <CaretRight size={14} className="inbox-stat-chevron" />
-      </div>
-
-      <div
-        className={`inbox-stat-card ${onOpenImportTodo ? 'inbox-stat-card-clickable' : ''}`}
-        onClick={onOpenImportTodo}
-        role={onOpenImportTodo ? 'button' : undefined}
-        tabIndex={onOpenImportTodo ? 0 : undefined}
-        onKeyDown={(e) => {
-          if (onOpenImportTodo && (e.key === 'Enter' || e.key === ' ')) {
-            e.preventDefault()
-            onOpenImportTodo()
-          }
-        }}
-      >
-        <div className="inbox-stat-left">
-          <div className="inbox-stat-icon-wrap">
-            <ArrowCounterClockwise size={18} />
-          </div>
-          <div className="inbox-stat-info">
-            <span className="inbox-stat-val">{metrics.importedFromTodoCount}</span>
-            <span className="inbox-stat-label">imported from TODO</span>
-          </div>
-        </div>
-        <CaretRight size={14} className="inbox-stat-chevron" />
-      </div>
+      {onOpenImportTodo && (
+        <button
+          type="button"
+          className="inbox-summary-import-btn"
+          onClick={onOpenImportTodo}
+        >
+          <ArrowCounterClockwise size={13} />
+          <span>Import from TODO</span>
+          {metrics.importedFromTodoCount > 0 && (
+            <span className="inbox-summary-import-count">{metrics.importedFromTodoCount}</span>
+          )}
+        </button>
+      )}
     </div>
   )
 }

@@ -1183,6 +1183,21 @@ describe('blocks store', () => {
       await useBlocksStore.getState().stopFocusOnBlock(day, blockId!)
     })
 
+    it('keeps late captures and imports inside the day', async () => {
+      const day = '2026-09-11'
+      await useBlocksStore.getState().hydrate(driver, [day])
+      for (const title of ['a', 'b', 'c']) {
+        await useBlocksStore.getState().addInboxTask(day, { title, estimateMin: 30, fromMin: 1400 })
+      }
+      const [task] = await driver.select<{ id: number }>("SELECT id FROM task WHERE title = 'a'")
+      await useBlocksStore.getState().importTasksFromTodo(day, [{ id: task.id, title: 'd', estimateMin: 60 }], 1400)
+
+      const rows = await driver.select<{ title: string; start_min: number }>(
+        'SELECT title, start_min FROM day_block WHERE day = ? ORDER BY title', [day]
+      )
+      expect(rows.map((r) => r.start_min)).toEqual([1400, 1410, 1410, 1380])
+    })
+
     it('imports tasks from todo and rolls over unfinished tasks', async () => {
       const day = '2026-09-11'
       await useBlocksStore.getState().hydrate(driver, [day])

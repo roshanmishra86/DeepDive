@@ -53,11 +53,11 @@ export function InboxTaskRow({
   const badgeRef = useRef<HTMLDivElement>(null)
 
   const timerRunning = useTimerStore((s) => s.running)
-  const timerBlockTitle = useTimerStore((s) => s.blockTitle)
+  const timerBlockId = useTimerStore((s) => s.blockId)
 
   // Is this block the currently active working block?
   const isWorking = isWorkingProp ?? block.inboxGroup === 'working'
-  const isAttachedToTimer = isWorking && timerBlockTitle === block.title
+  const isAttachedToTimer = isWorking && timerBlockId === block.id
 
   useEffect(() => {
     if (!menuOpen) return
@@ -73,6 +73,7 @@ export function InboxTaskRow({
   }, [menuOpen])
 
   useEffect(() => {
+    if (!menuOpen && !badgeMenuOpen) return
     function handleClickOutside(e: MouseEvent) {
       const target = e.target as Node
       if (menuRef.current && !menuRef.current.contains(target)) {
@@ -84,7 +85,7 @@ export function InboxTaskRow({
     }
     document.addEventListener('mousedown', handleClickOutside)
     return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
+  }, [menuOpen, badgeMenuOpen])
 
   const hasNote = Boolean(block.note && !isEmptyNote(block.note))
   const plainNote = hasNote && block.note ? notePlainText(block.note).trim() : ''
@@ -243,9 +244,11 @@ export function InboxTaskRow({
           {renderWorkflowBadge()}
 
           {badgeMenuOpen && (
-            <div className="inbox-task-more-menu inbox-workflow-switcher-menu">
+            <div className="inbox-task-more-menu inbox-workflow-switcher-menu" role="menu">
               {block.inboxGroup !== 'working' && (
-                <div
+                <button
+                  type="button"
+                  role="menuitem"
                   className="inbox-task-more-item"
                   onClick={() => {
                     onSetGroup('working')
@@ -254,10 +257,12 @@ export function InboxTaskRow({
                 >
                   <Play size={11} weight="fill" />
                   <span>Move to Working Now</span>
-                </div>
+                </button>
               )}
               {block.inboxGroup !== 'next' && (
-                <div
+                <button
+                  type="button"
+                  role="menuitem"
                   className="inbox-task-more-item"
                   onClick={() => {
                     onSetGroup('next')
@@ -266,10 +271,12 @@ export function InboxTaskRow({
                 >
                   <CaretDoubleRight size={12} weight="bold" />
                   <span>Move to Do Next</span>
-                </div>
+                </button>
               )}
               {block.inboxGroup !== 'capture' && (
-                <div
+                <button
+                  type="button"
+                  role="menuitem"
                   className="inbox-task-more-item"
                   onClick={() => {
                     onSetGroup('capture')
@@ -278,10 +285,12 @@ export function InboxTaskRow({
                 >
                   <Tray size={12} />
                   <span>Move to Capture</span>
-                </div>
+                </button>
               )}
               {block.inboxGroup !== 'waiting' && (
-                <div
+                <button
+                  type="button"
+                  role="menuitem"
                   className="inbox-task-more-item"
                   onClick={() => {
                     onSetGroup('waiting')
@@ -290,7 +299,7 @@ export function InboxTaskRow({
                 >
                   <Clock size={12} />
                   <span>Move to Waiting / Later</span>
-                </div>
+                </button>
               )}
             </div>
           )}
@@ -337,7 +346,8 @@ export function InboxTaskRow({
           {menuOpen && (
             <div className={`inbox-task-more-menu${openUpward ? ' inbox-task-more-menu-upward' : ''}`} role="menu">
               {block.inboxGroup !== 'working' && (
-                <div
+                <button
+                  type="button"
                   className="inbox-task-more-item"
                   role="menuitem"
                   onClick={() => {
@@ -347,10 +357,11 @@ export function InboxTaskRow({
                 >
                   <Play size={11} weight="fill" />
                   <span>Move to Working Now</span>
-                </div>
+                </button>
               )}
               {block.inboxGroup !== 'next' && (
-                <div
+                <button
+                  type="button"
                   className="inbox-task-more-item"
                   role="menuitem"
                   onClick={() => {
@@ -360,10 +371,11 @@ export function InboxTaskRow({
                 >
                   <CaretDoubleRight size={12} weight="bold" />
                   <span>Move to Do Next</span>
-                </div>
+                </button>
               )}
               {block.inboxGroup !== 'capture' && (
-                <div
+                <button
+                  type="button"
                   className="inbox-task-more-item"
                   role="menuitem"
                   onClick={() => {
@@ -373,10 +385,11 @@ export function InboxTaskRow({
                 >
                   <Tray size={12} />
                   <span>Move to Capture</span>
-                </div>
+                </button>
               )}
               {block.inboxGroup !== 'waiting' && (
-                <div
+                <button
+                  type="button"
                   className="inbox-task-more-item"
                   role="menuitem"
                   onClick={() => {
@@ -386,10 +399,11 @@ export function InboxTaskRow({
                 >
                   <Clock size={12} />
                   <span>Move to Waiting / Later</span>
-                </div>
+                </button>
               )}
               <div className="inbox-task-more-divider" />
-              <div
+              <button
+                type="button"
                 className="inbox-task-more-item inbox-task-more-item-danger"
                 role="menuitem"
                 onClick={() => {
@@ -399,7 +413,7 @@ export function InboxTaskRow({
               >
                 <TrashSimple size={12} />
                 <span>Delete</span>
-              </div>
+              </button>
             </div>
           )}
         </div>

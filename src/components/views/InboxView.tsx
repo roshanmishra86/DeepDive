@@ -14,6 +14,7 @@ import { InboxToolbar } from '../inbox/InboxToolbar'
 import { InboxUnifiedTaskList } from '../inbox/InboxUnifiedTaskList'
 import { ImportFromTodoModal } from '../inbox/ImportFromTodoModal'
 import { IncompleteYesterdayModal } from '../inbox/IncompleteYesterdayModal'
+import { ConfirmActionModal } from '../common/ConfirmActionModal'
 import { useDragList } from '../common/useDragList'
 
 export function InboxView() {
@@ -35,6 +36,7 @@ export function InboxView() {
 
   const [importTodoOpen, setImportTodoOpen] = useState(false)
   const [incompleteYesterdayOpen, setIncompleteYesterdayOpen] = useState(false)
+  const [shutdownConfirmOpen, setShutdownConfirmOpen] = useState(false)
 
   const { drag, start, over, clear } = useDragList<number>()
 
@@ -70,22 +72,15 @@ export function InboxView() {
     clear()
   }
 
-  const handleShutdown = async () => {
-    const confirmed = window.confirm(
-      'Shut down the day? All unfinished tasks will be returned to TODO, and today will be closed.'
-    )
-    if (confirmed) {
-      await shutdownDay(currentDay)
-    }
+  const handleConfirmShutdown = async () => {
+    setShutdownConfirmOpen(false)
+    await shutdownDay(currentDay)
   }
 
   return (
     <div className="inbox-view">
       <div className="inbox-header">
         <h1 className="inbox-title">Today</h1>
-        <p className="inbox-subtitle">
-          Capture tasks quickly, work through them today, and send unfinished items back to TODO.
-        </p>
       </div>
 
       <QuickTaskInput />
@@ -98,7 +93,7 @@ export function InboxView() {
       <InboxToolbar
         onOpenImportTodo={() => setImportTodoOpen(true)}
         onOpenIncompleteYesterday={() => setIncompleteYesterdayOpen(true)}
-        onShutdownDay={() => void handleShutdown()}
+        onShutdownDay={() => setShutdownConfirmOpen(true)}
         sortKey={sortKey}
         onSortChange={setSortKey}
         energyFilter={energyFilter}
@@ -122,11 +117,6 @@ export function InboxView() {
         onDrop={(grp, idx) => void handleDrop(grp, idx)}
       />
 
-      <div className="inbox-rollover-banner">
-        <span>⇄</span>
-        <span>Unfinished items will be sent back to TODO at the end of the day.</span>
-      </div>
-
       <ImportFromTodoModal
         isOpen={importTodoOpen}
         onClose={() => setImportTodoOpen(false)}
@@ -136,6 +126,17 @@ export function InboxView() {
         isOpen={incompleteYesterdayOpen}
         onClose={() => setIncompleteYesterdayOpen(false)}
       />
+
+      {shutdownConfirmOpen && (
+        <ConfirmActionModal
+          title="Shut down the day?"
+          description="This pauses the timer and marks unfinished blocks as carried over."
+          confirmLabel="Shut down day"
+          destructive={true}
+          onCancel={() => setShutdownConfirmOpen(false)}
+          onConfirm={() => void handleConfirmShutdown()}
+        />
+      )}
     </div>
   )
 }

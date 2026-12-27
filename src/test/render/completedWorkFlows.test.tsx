@@ -45,17 +45,17 @@ describe('Completed Work screen flows', () => {
     expect(navItem.textContent).toContain('Completed')
   })
 
-  it('renders one list view of completed tasks with completion date and task information', () => {
+  it('renders one list view of completed tasks with completion date and task information', async () => {
     const completedTask = makeTask(1, {
       title: 'Review pull request',
       notes: 'Check security and test coverage',
       done: true,
       priority: 'high',
-      dueAt: '2026-10-05T17:00:00Z',
+      dueAt: new Date(Date.now() + 86_400_000).toISOString(),
       estimateMin: 45,
       tags: ['backend', 'review'],
       energy: 'high',
-      completedAt: '2026-10-05T14:30:00Z',
+      completedAt: new Date().toISOString(),
     })
 
     const subtasks: Subtask[] = [
@@ -68,7 +68,7 @@ describe('Completed Work screen flows', () => {
       subtasksByTask: { 1: subtasks },
     })
 
-    render(<CompletedView />)
+    await act(async () => { render(<CompletedView />) })
 
     // Heading and count
     expect(screen.getByRole('heading', { name: 'Completed Work' })).toBeDefined()

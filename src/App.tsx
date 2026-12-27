@@ -8,6 +8,7 @@ import { useTemplatesStore } from './stores/templates'
 import { useTimerStore } from './stores/timer'
 import { useLibraryStore } from './stores/library'
 import { usePlayerStore } from './stores/player'
+import { useDistractionsStore } from './stores/distractions'
 import { openDatabase } from './db/index'
 import { messageFor } from './lib/errors'
 import { applyAccent } from './lib/accents'
@@ -135,6 +136,7 @@ function App() {
           useTemplatesStore.getState().hydrate(driver),
           useLibraryStore.getState().hydrate(driver),
           usePlayerStore.getState().hydrate(driver),
+          useDistractionsStore.getState().hydrate(driver, hydrationDay),
           // day + nowMin let the timer restore the active block's pomodoro
           // progress after a relaunch (Phase 11 P1-3).
           useTimerStore.getState().hydrate(driver, hydrationDay, nowMin),

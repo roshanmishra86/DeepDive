@@ -1,10 +1,8 @@
-import { CalendarBlank } from '@phosphor-icons/react/dist/csr/CalendarBlank'
 import { Kanban } from '@phosphor-icons/react/dist/csr/Kanban'
-import { Funnel } from '@phosphor-icons/react/dist/csr/Funnel'
 import { CaretDown } from '@phosphor-icons/react/dist/csr/CaretDown'
 
-export type TodoTabId = 'all' | 'priority' | 'project' | 'deadline' | 'board' | 'completed'
-export type TodoSortMode = 'priority' | 'due' | 'title'
+export type TodoTabId = 'all' | 'board'
+export type TodoSortMode = 'manual' | 'priority' | 'due' | 'title'
 export type TodoGroupMode = 'priority' | 'project' | 'deadline' | 'none'
 
 interface TodoTabsProps {
@@ -14,7 +12,6 @@ interface TodoTabsProps {
   onSortChange: (sort: TodoSortMode) => void
   groupMode: TodoGroupMode
   onGroupChange: (group: TodoGroupMode) => void
-  onToggleFilterMenu?: () => void
 }
 
 export function TodoTabs({
@@ -24,7 +21,6 @@ export function TodoTabs({
   onSortChange,
   groupMode,
   onGroupChange,
-  onToggleFilterMenu,
 }: TodoTabsProps) {
   return (
     <div className="todo-toolbar-row">
@@ -41,34 +37,6 @@ export function TodoTabs({
         <button
           type="button"
           role="tab"
-          aria-selected={activeTab === 'priority'}
-          className={`todo-tab-btn${activeTab === 'priority' ? ' active' : ''}`}
-          onClick={() => onTabChange('priority')}
-        >
-          By priority
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'project'}
-          className={`todo-tab-btn${activeTab === 'project' ? ' active' : ''}`}
-          onClick={() => onTabChange('project')}
-        >
-          By project
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'deadline'}
-          className={`todo-tab-btn${activeTab === 'deadline' ? ' active' : ''}`}
-          onClick={() => onTabChange('deadline')}
-        >
-          <CalendarBlank size={14} />
-          Deadline
-        </button>
-        <button
-          type="button"
-          role="tab"
           aria-selected={activeTab === 'board'}
           className={`todo-tab-btn${activeTab === 'board' ? ' active' : ''}`}
           onClick={() => onTabChange('board')}
@@ -76,28 +44,9 @@ export function TodoTabs({
           <Kanban size={14} />
           Board
         </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'completed'}
-          className={`todo-tab-btn${activeTab === 'completed' ? ' active' : ''}`}
-          onClick={() => onTabChange('completed')}
-        >
-          Completed
-        </button>
       </div>
 
       <div className="todo-controls-group">
-        <button
-          type="button"
-          className="todo-control-btn"
-          onClick={onToggleFilterMenu}
-          aria-label="Filter tasks"
-        >
-          <Funnel size={13} />
-          Filter
-        </button>
-
         <div className="todo-control-select-wrap">
           <select
             className="todo-control-select"
@@ -105,6 +54,7 @@ export function TodoTabs({
             onChange={(e) => onSortChange(e.target.value as TodoSortMode)}
             aria-label="Sort by"
           >
+            <option value="manual">Sort: Manual</option>
             <option value="priority">Sort: Priority</option>
             <option value="due">Sort: Due date</option>
             <option value="title">Sort: Title</option>
@@ -112,20 +62,22 @@ export function TodoTabs({
           <CaretDown size={12} className="todo-control-select-chevron" />
         </div>
 
-        <div className="todo-control-select-wrap">
-          <select
-            className="todo-control-select"
-            value={groupMode}
-            onChange={(e) => onGroupChange(e.target.value as TodoGroupMode)}
-            aria-label="Group by"
-          >
-            <option value="priority">Group: Priority</option>
-            <option value="project">Group: Project</option>
-            <option value="deadline">Group: Deadline</option>
-            <option value="none">Group: None</option>
-          </select>
-          <CaretDown size={12} className="todo-control-select-chevron" />
-        </div>
+        {activeTab === 'all' && (
+          <div className="todo-control-select-wrap">
+            <select
+              className="todo-control-select"
+              value={groupMode}
+              onChange={(e) => onGroupChange(e.target.value as TodoGroupMode)}
+              aria-label="Group by"
+            >
+              <option value="priority">Group: Priority</option>
+              <option value="project">Group: Project</option>
+              <option value="deadline">Group: Deadline</option>
+              <option value="none">Group: None</option>
+            </select>
+            <CaretDown size={12} className="todo-control-select-chevron" />
+          </div>
+        )}
       </div>
     </div>
   )

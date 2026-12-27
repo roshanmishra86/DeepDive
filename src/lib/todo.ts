@@ -885,18 +885,10 @@ export function groupByDeadlineGtd(tasks: Task[], now: Date): GtdDeadlineGroup[]
  * Groups tasks for the Board (Kanban) tab.
  */
 export function groupByBoardGtd(tasks: Task[]): GtdBoardColumn[] {
-  const high = tasks.filter((t) => !t.done && t.priority === 'high' && !t.tags?.includes('someday'))
-  const medium = tasks.filter((t) => !t.done && t.priority === 'medium' && !t.tags?.includes('someday'))
-  const low = tasks.filter((t) => !t.done && t.priority === 'low' && !t.tags?.includes('someday'))
-  const someday = tasks.filter((t) => !t.done && (t.tags?.includes('someday') ?? false))
-  const done = tasks.filter((t) => t.done)
-
+  const columns = groupByPriorityGtd(tasks.filter((task) => !task.done))
   return [
-    { id: 'high', label: 'High Priority', tasks: high },
-    { id: 'medium', label: 'Medium Priority', tasks: medium },
-    { id: 'low', label: 'Low Priority', tasks: low },
-    { id: 'someday', label: 'Someday', tasks: someday },
-    { id: 'done', label: 'Completed', tasks: done },
+    ...columns.map(({ id, label, tasks }) => ({ id, label, tasks })),
+    { id: 'done', label: 'Completed', tasks: tasks.filter((task) => task.done) },
   ]
 }
 

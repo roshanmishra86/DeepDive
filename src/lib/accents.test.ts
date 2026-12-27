@@ -10,7 +10,7 @@ describe('applyAccent', () => {
         setProperty: (prop: string, value: string) => {
           calls.push([prop, value])
         },
-      } as any,
+      },
     }
     applyAccent('green', element)
     expect(calls).toContainEqual(['--accent', ACCENTS.green.accent])
@@ -25,7 +25,7 @@ describe('applyAccent', () => {
         setProperty: (prop: string, value: string) => {
           calls.push([prop, value])
         },
-      } as any,
+      },
     }
     applyAccent('blue', element)
     expect(calls).toContainEqual(['--accent', ACCENTS.blue.accent])
@@ -40,7 +40,7 @@ describe('applyAccent', () => {
         setProperty: (prop: string, value: string) => {
           calls.push([prop, value])
         },
-      } as any,
+      },
     }
     applyAccent('sienna', element)
     expect(calls).toContainEqual(['--accent', ACCENTS.sienna.accent])
@@ -55,7 +55,7 @@ describe('applyAccent', () => {
         setProperty: (prop: string, value: string) => {
           calls.push([prop, value])
         },
-      } as any,
+      },
     }
     applyAccent('charcoal', element)
     expect(calls).toContainEqual(['--accent', ACCENTS.charcoal.accent])
@@ -70,7 +70,7 @@ describe('applyAccent', () => {
         setProperty: (prop: string, value: string) => {
           calls.push([prop, value])
         },
-      } as any,
+      },
     }
     applyAccent('green', element)
     expect(calls).toHaveLength(3)
@@ -89,7 +89,7 @@ describe('applyAccent', () => {
           setProperty: (prop: string, value: string) => {
             calls.push([prop, value])
           },
-        } as any,
+        },
       }
       applyAccent(key, element)
       const expected = ACCENTS[key]

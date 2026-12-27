@@ -1834,4 +1834,3 @@ documentation pass — they are outstanding, not passing by inference from the a
   toggle survives until the next breakpoint crossing.
 - Leaving the app open across local midnight and confirming Today, rituals, sidebar, timer, and
   This Week's `anchorMonday` all roll over.
-| Google-Fonts-dependent typography fails offline | Bundled `@fontsource` packages. |

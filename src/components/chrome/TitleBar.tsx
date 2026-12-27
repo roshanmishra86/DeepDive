@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { isTauri } from '../../lib/platform'
-import { formatTitleDate } from '../../lib/time'
+import { formatTitleDate, fromDayKey } from '../../lib/time'
+import { useDayStore } from '../../stores/day'
 import { Minus } from '@phosphor-icons/react/dist/csr/Minus'
 import { Square } from '@phosphor-icons/react/dist/csr/Square'
 import { X } from '@phosphor-icons/react/dist/csr/X'
@@ -17,13 +17,8 @@ import { updaterController } from '../../lib/updater'
  */
 export function TitleBar() {
   const update = useUpdateSnapshot()
-  // Re-render once a minute so the date stays honest across midnight.
-  const [, forceRefresh] = useState(0)
-  useEffect(() => {
-    const id = window.setInterval(() => forceRefresh((n) => n + 1), 60_000)
-    return () => window.clearInterval(id)
-  }, [])
-  const today = formatTitleDate(new Date())
+  const currentDay = useDayStore((s) => s.currentDay)
+  const today = formatTitleDate(fromDayKey(currentDay))
 
   const minimize = () => {
     if (isTauri()) void getCurrentWindow().minimize()

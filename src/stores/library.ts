@@ -177,8 +177,15 @@ export const useLibraryStore = create<LibraryState>()((set, get) => ({
     // exists. Deferred cross-store access; see the module doc comment.
     const player = usePlayerStore.getState()
     const removing = get().tracks.find((track) => track.id === id)
-    if (player.trackId === id && removing?.sourceKind !== 'radio' && removing?.sourceKind !== 'archive') {
-      player.stop()
+    if (player.trackId === id) {
+      if (removing?.sourceKind === 'radio' || removing?.sourceKind === 'archive') {
+        usePlayerStore.setState((s) => ({
+          trackId: null,
+          currentItem: s.currentItem ? { ...s.currentItem, trackId: null } : null,
+        }))
+      } else {
+        player.stop()
+      }
     }
     // A queued entry pointing at a deleted row would be skipped silently by
     // the queue walker; drop it so the queue count stays honest.

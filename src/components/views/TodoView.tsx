@@ -4,9 +4,8 @@ import { useAppStore } from '../../stores/app'
 import { useDayStore } from '../../stores/day'
 import { openDatabase } from '../../db/index'
 import { fromDayKey } from '../../lib/time'
-import type { Task } from '../../db/types'
+import { notePlainText } from '../../lib/richText'
 import {
-  type Quadrant,
   filterTasksByGtdNav,
   groupByPriorityGtd,
   groupByProjectGtd,
@@ -38,7 +37,6 @@ export function TodoView() {
   const toggleTaskExpanded = useTasksStore((s) => s.toggleTaskExpanded)
   const subtasksByTask = useTasksStore((s) => s.subtasksByTask)
   const moveTask = useTasksStore((s) => s.moveTask)
-  const sortByGroup = useTasksStore((s) => s.sortByGroup)
 
   const pendingTodoFocus = useAppStore((s) => s.pendingTodoFocus)
   const clearTodoFocus = useAppStore((s) => s.clearTodoFocus)
@@ -48,7 +46,7 @@ export function TodoView() {
 
   const [searchQuery, setSearchQuery] = useState('')
   const [activeTab, setActiveTab] = useState<TodoTabId>('all')
-  const [sortMode, setSortMode] = useState<TodoSortMode>('priority')
+  const [sortMode, setSortMode] = useState<TodoSortMode>('manual')
   const [groupMode, setGroupMode] = useState<TodoGroupMode>('priority')
 
   const [editorOpen, setEditorOpen] = useState(false)
@@ -104,39 +102,23 @@ export function TodoView() {
     return () => clearTimeout(timer)
   }, [focusedTaskId])
 
-  // Tab switches can default groupMode
-  const handleTabChange = (tab: TodoTabId) => {
-    setActiveTab(tab)
-    if (tab === 'priority') setGroupMode('priority')
-    else if (tab === 'project') setGroupMode('project')
-    else if (tab === 'deadline') setGroupMode('deadline')
-  }
-
   // Filter tasks
   const filteredTasks = useMemo(() => {
-    let list = activeTab === 'completed'
-      ? tasks.filter((t) => t.done)
-      : tasks.filter((t) => !t.done)
-
-    list = filterTasksByGtdNav(list, activeGtdFilter, now)
+    let list = filterTasksByGtdNav(tasks, activeGtdFilter, now)
+    if (activeTab !== 'board') list = list.filter((t) => !t.done)
 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim()
       list = list.filter((t) => {
         if (t.title.toLowerCase().includes(q)) return true
-        if (t.notes.toLowerCase().includes(q)) return true
+        if (notePlainText(t.notes).toLowerCase().includes(q)) return true
         if (t.tags?.some((tag) => tag.toLowerCase().includes(q))) return true
         return false
       })
     }
 
-    return list
-  }, [tasks, activeGtdFilter, now, searchQuery, activeTab])
-
-  // Sort tasks within a group
-  const sortTasksList = (list: Task[]): Task[] => {
     return sortGroup(list, sortMode)
-  }
+  }, [tasks, activeGtdFilter, now, searchQuery, activeTab, sortMode])
 
   const openEditor = (taskId: number | null = null) => {
     setEditorTaskId(taskId)
@@ -162,36 +144,26 @@ export function TodoView() {
     setDraggingId(null)
     setDropTargetId(null)
   }
-  const handleDrop = async (targetId: number, group: Quadrant) => {
-    if (draggingId === null || draggingId === targetId) {
-      setDraggingId(null)
-      setDropTargetId(null)
-      return
+  const groups = useMemo(() => {
+    if (activeTab === 'board') return []
+    switch (groupMode) {
+      case 'project':
+        return groupByProjectGtd(filteredTasks).map((group) => ({ ...group, color: 'info', iconName: 'folder' } as const))
+      case 'deadline':
+        return groupByDeadlineGtd(filteredTasks, now).map((group) => ({ ...group, iconName: 'calendar' } as const))
+      case 'none':
+        return [{ id: 'all', label: 'All tasks', tasks: filteredTasks, color: 'muted', iconName: 'star' } as const]
+      case 'priority':
+        return groupByPriorityGtd(filteredTasks)
     }
-    await moveTask(draggingId, { group, beforeId: targetId }, now)
-    setDraggingId(null)
-    setDropTargetId(null)
+  }, [activeTab, groupMode, filteredTasks, now])
+
+  const handleDrop = (targetId: number) => {
+    if (draggingId !== null && sortMode === 'manual' && draggingId !== targetId) {
+      void moveTask(draggingId, { group: 'list', beforeId: targetId }, now)
+    }
+    handleDragEnd()
   }
-
-  const dragDisabledReason =
-    (sortByGroup.do && sortByGroup.do !== 'manual')
-      ? 'Set sort to Manual to reorder by hand.'
-      : null
-
-  // Board columns
-  const boardColumns = useMemo(() => {
-    return groupByBoardGtd(filteredTasks)
-  }, [filteredTasks])
-
-  // Section groups
-  const effectiveGroupMode: TodoGroupMode =
-    activeTab === 'priority'
-      ? 'priority'
-      : activeTab === 'project'
-      ? 'project'
-      : activeTab === 'deadline'
-      ? 'deadline'
-      : groupMode
 
   if (loading) {
     return (
@@ -226,41 +198,16 @@ export function TodoView() {
 
       <TodoTabs
         activeTab={activeTab}
-        onTabChange={handleTabChange}
+        onTabChange={setActiveTab}
         sortMode={sortMode}
         onSortChange={setSortMode}
-        groupMode={effectiveGroupMode}
+        groupMode={groupMode}
         onGroupChange={setGroupMode}
       />
 
-      {activeTab === 'completed' ? (
-        <div className="todo-sections-list">
-          <TodoGroupSection
-            id="completed"
-            label="Completed tasks"
-            hint="Finished work stays here. Uncheck a task to return it to To do."
-            colorTheme="muted"
-            iconType="archive"
-            tasks={filteredTasks}
-            now={now}
-            selectedTaskId={selectedTaskId}
-            focusedTaskId={focusedTaskId}
-            expandedTaskIds={expandedTaskIds}
-            subtasksByTask={subtasksByTask}
-            dropTargetId={dropTargetId}
-            dragDisabledReason={dragDisabledReason}
-            onSelectTask={setSelectedTaskId}
-            onToggleExpandTask={toggleTaskExpanded}
-            onEditTask={openEditor}
-            onDragStartTask={handleDragStart}
-            onDragOverTask={handleDragOver}
-            onDropOnTask={(id) => void handleDrop(id, 'do')}
-            onDragEndTask={handleDragEnd}
-          />
-        </div>
-      ) : activeTab === 'board' ? (
+      {activeTab === 'board' ? (
         <div className="todo-board-container">
-          {boardColumns.map((col) => (
+          {groupByBoardGtd(filteredTasks).map((col) => (
             <div key={col.id} className="todo-board-column">
               <div className="todo-board-col-head">
                 <span>{col.label}</span>
@@ -308,112 +255,33 @@ export function TodoView() {
             </div>
           ))}
         </div>
-      ) : effectiveGroupMode === 'project' ? (
-        <div className="todo-sections-list">
-          {groupByProjectGtd(filteredTasks).map((group) => (
-            <TodoGroupSection
-              key={group.id}
-              id={group.id}
-              label={group.label}
-              hint={group.hint}
-              colorTheme="info"
-              iconType="folder"
-              tasks={sortTasksList(group.tasks)}
-              now={now}
-              selectedTaskId={selectedTaskId}
-              focusedTaskId={focusedTaskId}
-              expandedTaskIds={expandedTaskIds}
-              subtasksByTask={subtasksByTask}
-              dropTargetId={dropTargetId}
-              dragDisabledReason={dragDisabledReason}
-              onSelectTask={setSelectedTaskId}
-              onToggleExpandTask={toggleTaskExpanded}
-              onEditTask={openEditor}
-              onDragStartTask={handleDragStart}
-              onDragOverTask={handleDragOver}
-              onDropOnTask={(id) => void handleDrop(id, 'do')}
-              onDragEndTask={handleDragEnd}
-            />
-          ))}
-        </div>
-      ) : effectiveGroupMode === 'deadline' ? (
-        <div className="todo-sections-list">
-          {groupByDeadlineGtd(filteredTasks, now).map((group) => (
-            <TodoGroupSection
-              key={group.id}
-              id={group.id}
-              label={group.label}
-              hint={group.hint}
-              colorTheme={group.color}
-              iconType="calendar"
-              tasks={sortTasksList(group.tasks)}
-              now={now}
-              selectedTaskId={selectedTaskId}
-              focusedTaskId={focusedTaskId}
-              expandedTaskIds={expandedTaskIds}
-              subtasksByTask={subtasksByTask}
-              dropTargetId={dropTargetId}
-              dragDisabledReason={dragDisabledReason}
-              onSelectTask={setSelectedTaskId}
-              onToggleExpandTask={toggleTaskExpanded}
-              onEditTask={openEditor}
-              onDragStartTask={handleDragStart}
-              onDragOverTask={handleDragOver}
-              onDropOnTask={(id) => void handleDrop(id, 'do')}
-              onDragEndTask={handleDragEnd}
-            />
-          ))}
-        </div>
-      ) : effectiveGroupMode === 'none' ? (
-        <div className="todo-sections-list">
-          <TodoGroupSection
-            id="all"
-            label="All tasks"
-            hint={`${filteredTasks.length} total tasks`}
-            colorTheme="muted"
-            iconType="star"
-            tasks={sortTasksList(filteredTasks)}
-            now={now}
-            selectedTaskId={selectedTaskId}
-            focusedTaskId={focusedTaskId}
-            expandedTaskIds={expandedTaskIds}
-            subtasksByTask={subtasksByTask}
-            dropTargetId={dropTargetId}
-            dragDisabledReason={dragDisabledReason}
-            onSelectTask={setSelectedTaskId}
-            onToggleExpandTask={toggleTaskExpanded}
-            onEditTask={openEditor}
-            onDragStartTask={handleDragStart}
-            onDragOverTask={handleDragOver}
-            onDropOnTask={(id) => void handleDrop(id, 'do')}
-            onDragEndTask={handleDragEnd}
-          />
-        </div>
       ) : (
-        /* Default: Priority accordion matching newScreen_Todo.png */
         <div className="todo-sections-list">
-          {groupByPriorityGtd(filteredTasks).map((group) => (
+          {filteredTasks.length === 0 && (
+            <p className="todo-accordion-empty" role="status">
+              {searchQuery.trim() ? 'No matching tasks.' : 'No tasks in this view.'}
+            </p>
+          )}
+          {groups.filter((group) => group.tasks.length > 0).map((group) => (
             <TodoGroupSection
               key={group.id}
-              id={group.id}
               label={group.label}
-              hint={group.hint}
               colorTheme={group.color}
               iconType={group.iconName}
-              tasks={sortTasksList(group.tasks)}
+              tasks={group.tasks}
               now={now}
               selectedTaskId={selectedTaskId}
               focusedTaskId={focusedTaskId}
               expandedTaskIds={expandedTaskIds}
               subtasksByTask={subtasksByTask}
               dropTargetId={dropTargetId}
-              dragDisabledReason={dragDisabledReason}
+              dragDisabledReason={sortMode === 'manual' ? null : 'Set sort to Manual to reorder by hand.'}
               onSelectTask={setSelectedTaskId}
               onToggleExpandTask={toggleTaskExpanded}
               onEditTask={openEditor}
               onDragStartTask={handleDragStart}
               onDragOverTask={handleDragOver}
-              onDropOnTask={(id) => void handleDrop(id, 'do')}
+              onDropOnTask={handleDrop}
               onDragEndTask={handleDragEnd}
             />
           ))}

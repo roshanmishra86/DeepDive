@@ -43,7 +43,7 @@ const makeTask = (id: number, title: string): Task => ({
 })
 
 function resetStores() {
-  useAppStore.setState({ view: 'week', accent: DEFAULT_ACCENT, timerStyle: 'ring', repeatStyle: 'chip', settingsOpen: false, planTarget: null, sessionOpen: false, pendingTodoFocus: null })
+  useAppStore.setState({ view: 'week', accent: DEFAULT_ACCENT, settingsOpen: false, planTarget: null, sessionOpen: false, pendingTodoFocus: null })
   useTasksStore.setState({
     tasks: [makeTask(1, 'First'), makeTask(2, 'Second'), makeTask(3, 'Third')],
     archivedTasks: [], groupBy: 'matrix', filters: DEFAULT_TODO_FILTERS, sortByGroup: {},
@@ -85,6 +85,15 @@ describe('TodoView drag-target outline', () => {
     fireEvent.dragOver(third)
     expect(third.className).toContain('task-row-drag-target')
     expect(second.className).not.toContain('task-row-drag-target')
+  })
+
+  it('reorders rows without changing importance or urgency', () => {
+    const task = { ...makeTask(2, 'Second'), urgent: false, important: false }
+    useTasksStore.setState({ tasks: [makeTask(1, 'First'), task] })
+    render(<TodoView />)
+    fireEvent.dragStart(screen.getByRole('button', { name: 'Drag Second' }))
+    fireEvent.drop(rowFor('First'))
+    expect(useTasksStore.getState().tasks[0]).toMatchObject({ id: 2, urgent: false, important: false })
   })
 
   it('clears the outline once the drag ends', () => {

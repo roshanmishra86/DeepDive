@@ -261,31 +261,35 @@ export async function deepHoursLast12Weeks(
   driver: SqlDriver,
   mondayOfCurrentWeek: string
 ): Promise<{ weekStart: string; hours: number }[]> {
-  const result: { weekStart: string; hours: number }[] = []
-
-  // Generate 12 weeks going backward from current week
   const currentMonday = fromDayKey(mondayOfCurrentWeek)
-  for (let week = 11; week >= 0; week--) {
-    const weekStart = addDays(currentMonday, -week * 7)
-    const weekStartStr = toDayKey(weekStart)
+  const rangeStart = addDays(currentMonday, -11 * 7)
+  const rangeEnd = addDays(currentMonday, 6)
 
-    const weekEnd = addDays(weekStart, 6)
-    const weekEndStr = toDayKey(weekEnd)
+  const rows = await driver.select<{ day: string; deepMin: number }>(
+    `SELECT day, COALESCE(SUM(duration_min), 0) as deepMin
+     FROM day_block
+     WHERE day BETWEEN ? AND ? AND kind = 'deep' AND completed = 1
+     GROUP BY day`,
+    [toDayKey(rangeStart), toDayKey(rangeEnd)]
+  )
 
-    const rows = await driver.select<{ totalMin: number }>(
-      `SELECT COALESCE(SUM(CASE WHEN kind = 'deep' AND completed = 1 THEN duration_min ELSE 0 END), 0) as totalMin
-       FROM day_block
-       WHERE day BETWEEN ? AND ?`,
-      [weekStartStr, weekEndStr]
-    )
+  const weekMinutes = new Array<number>(12).fill(0)
+  const rangeStartUtc = Date.UTC(rangeStart.getFullYear(), rangeStart.getMonth(), rangeStart.getDate())
+  for (const row of rows) {
+    const d = fromDayKey(row.day)
+    const dayUtc = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())
+    const diffDays = Math.round((dayUtc - rangeStartUtc) / 86_400_000)
+    const weekIdx = Math.floor(diffDays / 7)
+    if (weekIdx >= 0 && weekIdx < 12) {
+      weekMinutes[weekIdx] += row.deepMin
+    }
+  }
 
-    const totalMin = rows[0]?.totalMin ?? 0
-    const hours = Math.round((totalMin / 60) * 10) / 10 // Round to 0.1 hours
-
-    result.push({
-      weekStart: weekStartStr,
-      hours,
-    })
+  const result: { weekStart: string; hours: number }[] = []
+  for (let i = 0; i < 12; i++) {
+    const weekStartStr = toDayKey(addDays(rangeStart, i * 7))
+    const hours = Math.round((weekMinutes[i] / 60) * 10) / 10
+    result.push({ weekStart: weekStartStr, hours })
   }
 
   return result

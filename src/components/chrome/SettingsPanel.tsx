@@ -1,22 +1,10 @@
 import { useEffect, useState } from 'react'
-import { useAppStore, type RepeatStyle, type TimerStyle } from '../../stores/app'
+import { useAppStore } from '../../stores/app'
 import { ACCENTS, type AccentKey } from '../../lib/accents'
 import { X } from '@phosphor-icons/react/dist/csr/X'
 import { Check } from '@phosphor-icons/react/dist/csr/Check'
 import { useUpdateSnapshot } from './useUpdateSnapshot'
 import { updaterController } from '../../lib/updater'
-
-const TIMER_STYLES: { key: TimerStyle; label: string }[] = [
-  { key: 'ring', label: 'Ring' },
-  { key: 'numeric', label: 'Numeric' },
-  { key: 'bar', label: 'Bar' },
-]
-
-const REPEAT_STYLES: { key: RepeatStyle; label: string }[] = [
-  { key: 'chip', label: 'Chip' },
-  { key: 'icon', label: 'Icon' },
-  { key: 'none', label: 'None' },
-]
 
 // Bounded so a typo can't send the sidebar's progress bar into nonsense
 // (a 0.001 h goal, a 10,000 h goal). The value is stored in minutes but
@@ -69,21 +57,15 @@ function WeeklyGoalControl() {
         <span className="settings-goal-suffix">hours / week</span>
       </div>
       <div className="settings-hint">
-        Drives the "of N h goal" progress bar on the sidebar's deep-hours card.
+        Your weekly progress appears in the sidebar.
       </div>
     </div>
   )
 }
 
-/**
- * Modal settings panel (the mockup exposes these as design-time props; the
- * app needs a real UI). Values live in the app store until Phase 3 persists
- * them to the `setting` table.
- */
 export function SettingsPanel() {
   const update = useUpdateSnapshot()
-  const { accent, timerStyle, repeatStyle, setAccent, setTimerStyle, setRepeatStyle, closeSettings } =
-    useAppStore()
+  const { accent, setAccent, closeSettings } = useAppStore()
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -133,43 +115,6 @@ export function SettingsPanel() {
                 )}
               </button>
             ))}
-          </div>
-        </div>
-
-        <div className="settings-section">
-          <div className="settings-label">Timer style</div>
-          <div className="settings-segment">
-            {TIMER_STYLES.map((s) => (
-              <button
-                key={s.key}
-                type="button"
-                className={`settings-option${timerStyle === s.key ? ' settings-option-active' : ''}`}
-                onClick={() => setTimerStyle(s.key)}
-                data-testid={`timer-style-${s.key}`}
-              >
-                {s.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="settings-section">
-          <div className="settings-label">Repeat badge</div>
-          <div className="settings-segment">
-            {REPEAT_STYLES.map((s) => (
-              <button
-                key={s.key}
-                type="button"
-                className={`settings-option${repeatStyle === s.key ? ' settings-option-active' : ''}`}
-                onClick={() => setRepeatStyle(s.key)}
-                data-testid={`repeat-style-${s.key}`}
-              >
-                {s.label}
-              </button>
-            ))}
-          </div>
-          <div className="settings-hint">
-            How repeating blocks are marked on the timeline (Phase 4).
           </div>
         </div>
 
