@@ -6,6 +6,7 @@ import { useAppStore } from '../../stores/app'
 import {
   filterWeeklyPriorities,
   sortWeeklyPriorities,
+  compareWeeklyRank,
   getTaskWeeklyStatus,
   getNextWeeklyStatus,
   formatPriorityDueDate,
@@ -58,6 +59,7 @@ export function WeeklyPriorities({
   const editTask = useTasksStore((s) => s.editTask)
   const removeTask = useTasksStore((s) => s.removeTask)
   const setPriority = useTasksStore((s) => s.setPriority)
+  const moveTask = useTasksStore((s) => s.moveTask)
   const blocksByDay = useBlocksStore((s) => s.blocksByDay)
 
   const [isEditing, setIsEditing] = useState(false)
@@ -230,20 +232,15 @@ export function WeeklyPriorities({
     await editTask(task.id, { dueAt: newDueAt })
   }
 
-  const handleReorder = async (index: number, direction: 'up' | 'down') => {
-    const targetIndex = direction === 'up' ? index - 1 : index + 1
-    if (targetIndex < 0 || targetIndex >= priorities.length) return
+  // The list is ordered by day, then priority, then manual order, so a task can
+  // only trade places with a neighbour that ties on the first two.
+  const canSwap = (upper: Task | undefined, lower: Task | undefined) =>
+    upper !== undefined && lower !== undefined && compareWeeklyRank(upper, lower, days) === 0
 
-    const reordered = [...priorities]
-    const [moved] = reordered.splice(index, 1)
-    reordered.splice(targetIndex, 0, moved)
-
-    // Assign monotonic sort indices so adjacent tasks with equal sort (e.g. 0) still reorder cleanly.
-    for (let i = 0; i < reordered.length; i++) {
-      if (reordered[i].sort !== i) {
-        await editTask(reordered[i].id, { sort: i })
-      }
-    }
+  // Moves the lower task directly before the upper one in the shared TODO
+  // order, leaving every other task's relative position untouched.
+  const handleSwap = async (upper: Task, lower: Task) => {
+    await moveTask(lower.id, { group: 'list', beforeId: upper.id }, new Date())
   }
 
   return (
@@ -485,8 +482,8 @@ export function WeeklyPriorities({
                     <button
                       type="button"
                       className="btn-icon week-priority-reorder-btn"
-                      disabled={index === 0}
-                      onClick={() => void handleReorder(index, 'up')}
+                      disabled={!canSwap(priorities[index - 1], task)}
+                      onClick={() => void handleSwap(priorities[index - 1], task)}
                       title="Move priority up"
                       aria-label="Move up"
                     >
@@ -495,8 +492,8 @@ export function WeeklyPriorities({
                     <button
                       type="button"
                       className="btn-icon week-priority-reorder-btn"
-                      disabled={index === priorities.length - 1}
-                      onClick={() => void handleReorder(index, 'down')}
+                      disabled={!canSwap(task, priorities[index + 1])}
+                      onClick={() => void handleSwap(task, priorities[index + 1])}
                       title="Move priority down"
                       aria-label="Move down"
                     >

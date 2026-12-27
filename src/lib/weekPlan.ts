@@ -397,24 +397,26 @@ export function filterWeeklyPriorities(
  * then by priority (high -> medium -> low), then by sort order, then by id.
  */
 export function sortWeeklyPriorities(tasks: Task[], days: string[]): Task[] {
-  const dayIndex = new Map(days.map((d, i) => [d, i]))
-  const priorityOrder: Record<string, number> = { high: 0, medium: 1, low: 2 }
-
   return [...tasks].sort((a, b) => {
-    const dayA = a.dueAt ? decomposeDueAt(a.dueAt).date : ''
-    const dayB = b.dueAt ? decomposeDueAt(b.dueAt).date : ''
-    const idxA = dayIndex.has(dayA) ? dayIndex.get(dayA)! : 999
-    const idxB = dayIndex.has(dayB) ? dayIndex.get(dayB)! : 999
-
-    if (idxA !== idxB) return idxA - idxB
-
-    const prioA = priorityOrder[a.priority] ?? 1
-    const prioB = priorityOrder[b.priority] ?? 1
-    if (prioA !== prioB) return prioA - prioB
-
+    const rank = compareWeeklyRank(a, b, days)
+    if (rank !== 0) return rank
     if (a.sort !== b.sort) return a.sort - b.sort
     return a.id - b.id
   })
+}
+
+/**
+ * Compares by target day, then priority. Zero means only manual order separates
+ * the two tasks, i.e. they can be reordered by hand relative to each other.
+ */
+export function compareWeeklyRank(a: Task, b: Task, days: string[]): number {
+  const dayRank = (task: Task) => {
+    const index = task.dueAt ? days.indexOf(decomposeDueAt(task.dueAt).date) : -1
+    return index === -1 ? days.length : index
+  }
+  const priorityOrder: Record<string, number> = { high: 0, medium: 1, low: 2 }
+  const priorityRank = (task: Task) => priorityOrder[task.priority] ?? 1
+  return dayRank(a) - dayRank(b) || priorityRank(a) - priorityRank(b)
 }
 
 /**
