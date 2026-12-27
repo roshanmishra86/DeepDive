@@ -204,7 +204,7 @@ under plain `vite dev`. Settings live in the app store until Phase 3 persists th
 - [x] **Accent-independent hexes.** Swept every literal in `chrome.css`; token-backed ones replaced with `var(--…)`, and a `--on-accent` token added for text on accent backgrounds. The session overlay keeps literals by design (fixed dark theme, no tokens).
 
 #### Known issue, deliberately not fixed in Phase 2
-- [ ] **`--text-muted` (#8b8375) and `--text-faint` (#a09889) fail WCAG AA** for body text: 3.26–3.59:1 and 2.49–2.74:1 respectively against the panel backgrounds, versus the 4.5:1 threshold. These values come straight from the mockup palette, so this is a design-token decision affecting every view including unbuilt ones. Resolve before the Phase 10 QA pass, not piecemeal.
+- [x] **`--text-muted` (#8b8375) and `--text-faint` (#a09889) fail WCAG AA** for body text: 3.26–3.59:1 and 2.49–2.74:1 respectively against the panel backgrounds, versus the 4.5:1 threshold. These values come straight from the mockup palette, so this is a design-token decision affecting every view including unbuilt ones. Resolve before the Phase 10 QA pass, not piecemeal. **Closed:** Fixed in Phase 10 (see its WCAG AA section).
 
 **Phase 2 acceptance — MET (independently verified, not taken on the sub-agents' reports):**
 
@@ -459,8 +459,9 @@ gates did pass — 371 tests green — and could not see any of this.
   currently true of this toolchain and should not be repeated as a justification without measuring.
 
 #### Known minor, deliberately not fixed
-- [ ] `RightRail` calls `taskMeta()` twice per row (guard + render). Pure and cheap; not worth a
+- [x] `RightRail` calls `taskMeta()` twice per row (guard + render). Pure and cheap; not worth a
   round trip. Fold into the Phase 10 polish pass.
+  **Closed:** Fixed in Phase 10.
 
 **Phase 5 acceptance — MET (independently verified, not taken on the sub-agents' reports):**
 
@@ -575,13 +576,15 @@ equally mean the mutated line was not load-bearing.
 | Store read-backs from real SQLite | pass — `setShutdown` verified through `notesRepo`/`settingsRepo`, plus hydrate precedence |
 
 #### Known, deliberately not fixed
-- [ ] No component-level test covers the composer's render path, including the draft-id collision
+- [x] No component-level test covers the composer's render path, including the draft-id collision
   above — it was caught by inspection. The suite runs on the `node` environment because jsdom
   startup costs ~113s on this `/mnt/c` mount (Phase 2). Revisit with the Phase 10 QA pass rather
   than reintroducing jsdom for one file.
-- [ ] Typing a below-minimum duration (e.g. `5` on a deep block) silently clamps to 30 while the
+  **Closed:** Covered since Phase 11 by `composerFlows.test.tsx` (happy-dom).
+- [x] Typing a below-minimum duration (e.g. `5` on a deep block) silently clamps to 30 while the
   text field still reads `5`. The stepper label shows the true value; the input does not
   re-render its raw text. Cosmetic.
+  **Closed:** Fixed in Phase 11: the value is flagged and saving is blocked.
 
 ### Phase 5.6 — Composer modal from the Claude Design source *(owner: Sonnet sub-agents, verified by main session)*
 
@@ -651,15 +654,18 @@ figures were snapshots of a moving target and were re-run from scratch.
 | Modal dismiss semantics | scrim click closes, panel `stopPropagation` — clicking inside does not dismiss |
 
 #### Known, deliberately not fixed
-- [ ] `blocks.ts` and `archive.ts` maintain two independent mappings of the same `day_block` row.
+- [x] `blocks.ts` and `archive.ts` maintain two independent mappings of the same `day_block` row.
   A future column added to one and not the other yields a field that works in Today and is missing
   in Archive. Worth collapsing to one shared `rowToBlock` in the Phase 10 pass.
-- [ ] Still no component-level test of the composer's render path — the suite runs on `node`
+  **Closed:** Fixed in Phase 7: one shared `rowToBlock`.
+- [x] Still no component-level test of the composer's render path — the suite runs on `node`
   because jsdom costs ~113s on this `/mnt/c` mount. The extracted pure helpers
   (`composerSummary`, `initialComposerDraft`, `resolveTaskAction`, `DURATION_PRESETS`) are tested;
   the JSX around them is not.
-- [ ] `--danger-surface` is a literal `rgba()` of `--danger` rather than being derived from it, so
+  **Closed:** Covered since Phase 11 by `composerFlows.test.tsx`.
+- [x] `--danger-surface` is a literal `rgba()` of `--danger` rather than being derived from it, so
   the two can drift. `color-mix(in srgb, var(--danger) 10%, transparent)` would tie them together.
+  **Closed:** Fixed in Phase 10 with `color-mix`.
 
 ### Phase 6 — Day Templates *(owner: Haiku sub-agents, fixes by Sonnet, verified by Sonnet + main session)*
 - [x] Template list + detail pane — `TemplatesView` (290px list column + flex detail pane, per the mockup)
@@ -700,11 +706,12 @@ That is forced by the stack, not a style choice — verified by reading the depe
 
 Separate `execute()` calls for BEGIN/COMMIT would be wrong: the pool may hand them different connections.
 
-- [ ] **Known residual limitation.** If a statement fails mid-string, `COMMIT` never runs and the
+- [x] **Known residual limitation.** If a statement fails mid-string, `COMMIT` never runs and the
   already-applied statements sit in an uncommitted transaction on that pooled connection. This is
   strictly better than the bug it replaces — the partial write never commits, so it cannot corrupt
   persisted order — but it can leave a connection stuck mid-transaction. Mitigated with a best-effort
   `ROLLBACK` in the catch, swallowed if it fails. Revisit in the Phase 10 pass.
+  **Closed:** Retired in Phase 11 (P0-1): `execute_transaction` owns one connection per transaction.
 
 Note the Tauri-side test necessarily mocks `Database.load`, so it proves only that the driver folds
 statements into a single call with correctly flattened params. **Real atomicity on the Tauri path is
@@ -909,11 +916,13 @@ software-rendering noise, not app faults. A transient `EACCES` renaming `node_mo
 `/mnt/c` 9p mount appeared once and resolved on retry; it is a filesystem artifact, not an app fault.
 
 #### Known, deliberately not fixed
-- [ ] No component-level test of the Templates render path. The suite runs on the `node` environment
+- [x] No component-level test of the Templates render path. The suite runs on the `node` environment
   because jsdom costs ~113s on this `/mnt/c` mount (Phase 2). Pure helpers are tested; the JSX is not.
   Same standing exception as Phases 5.5 and 5.6.
-- [ ] The Tauri-side `transaction()` test mocks the plugin and so cannot prove real atomicity — see the
+  **Closed:** Covered by `templatesFlows.test.tsx`.
+- [x] The Tauri-side `transaction()` test mocks the plugin and so cannot prove real atomicity — see the
   driver note above.
+  **Closed:** Covered since Phase 11 by the real-SQLite tests in `src-tauri/src/tx.rs`, which CI runs.
 
 ### Phase 7 — Archive *(owner: Haiku sub-agent, verified and fixed by Sonnet + main session)*
 - [x] Month calendar with per-day status dots (full / partial / missed) — `MonthCalendar`, Monday-first grid
@@ -1012,16 +1021,19 @@ component (`setMonth` via `prevMonth`/`nextMonth`, which are the mockup's only a
 | Regression tests proven able to fail | pass ×3 — grid padding restored (`expected 42 to be 35`), `dayRecord` status reverted (`expected 'miss' to be 'note'`), stale guard commented out (`expected '2026-08-10' to be '2026-08-15'`); all restored, suite green |
 
 #### Known, deliberately not fixed
-- [ ] `stores/archive.ts` initialises `year`/`month0` from `new Date()` at module scope, against the
+- [x] `stores/archive.ts` initialises `year`/`month0` from `new Date()` at module scope, against the
   Phase 3 rule that a store never reads the clock. It is inert — `hydrate(driver, today)` overwrites
   it — but the *first* render does read it, so the rule is bent rather than merely decorated. The
   value is correct in every timezone, so this is a convention violation, not a live defect.
-- [ ] A zero-hour week renders as a 0%-height (invisible) histogram bar. The mockup's shortest bar is
+  **Closed:** Accepted as intentional in Phase 11.
+- [x] A zero-hour week renders as a 0%-height (invisible) histogram bar. The mockup's shortest bar is
   38%, but that is placeholder data, not a spec; flooring the bar would misrepresent a genuine
   zero-output week. Revisit in the Phase 10 polish pass if it reads as a rendering fault.
-- [ ] Still no component-level test of the Archive render path — the suite runs on the `node`
+  **Closed:** Accepted as intentional in Phase 11.
+- [x] Still no component-level test of the Archive render path — the suite runs on the `node`
   environment because jsdom costs ~113s on this `/mnt/c` mount (Phase 2). Pure helpers are tested;
   the JSX is not. Same standing exception as Phases 5.5, 5.6 and 6.
+  **Closed:** Covered since Phase 11 by `viewFlows.test.tsx`.
 
 ### Phase 8 — Sound library *(owner: Haiku sub-agent, verified by Sonnet sub-agent + main session)*
 - [x] "Load mp3" via dialog plugin; persist absolute path + metadata — `LibraryView.handlePick` → `open()` → duration probe → `registerTrack`
@@ -1166,16 +1178,19 @@ persist; software-rendering noise, not app faults.
   timer's `rest()` now pauses playback when the setting is on (`pauseForRest`), and rest elapse, a
   focus (re)start, and reset all resume it (`resumeFromRest`). The `restPaused` flag is set only when
   the timer actually paused a playing track, so a user-paused player is never auto-resumed.
-- [ ] No component-level test of the library render path — the suite runs on the `node` environment
+- [x] No component-level test of the library render path — the suite runs on the `node` environment
   because jsdom costs ~113s on this `/mnt/c` mount (Phase 2). Pure helpers and both stores are
   tested; the JSX is not. Same standing exception as Phases 5.5, 5.6, 6 and 7.
-- [ ] The mockup renders the loop toggle off while the `0002` seed persists `loopUntilBlockEnd='1'`.
+  **Closed:** Covered since Phase 11 by `viewFlows.test.tsx`.
+- [x] The mockup renders the loop toggle off while the `0002` seed persists `loopUntilBlockEnd='1'`.
   The toggle reflects the persisted setting; the mockup's switch positions are placeholder data, not
   a spec. Not a drift worth a migration.
-- [ ] `missing` lives on the player, so only the currently-selected track can ever show "File not
+  **Closed:** Accepted as intentional in Phase 11; migration `0005` later removed the setting.
+- [x] `missing` lives on the player, so only the currently-selected track can ever show "File not
   found" — a library of several dead files looks healthy until each is clicked. Defensible for this
   phase (detection requires a load attempt; the fs plugin cannot pre-flight arbitrary paths);
   revisit in the Phase 10 polish pass if it reads as a rendering fault.
+  **Closed:** Accepted as intentional in Phase 11.
 
 ### Phase 9 — Pomodoro & full session *(owner: Haiku sub-agent, verified by Sonnet sub-agent + main session)*
 - [x] Timer store: focus/rest phases, pomodoro counter, drift-free tick from wall clock — the Phase 2
@@ -1332,23 +1347,26 @@ this round: restPaused fix (2 red pre-fix), pause-at-deadline fix (2 red pre-fix
 literal `isResume` edit as a deliberate mutation (5 red — the evidence for correcting it).
 
 #### Known, deliberately not fixed
-- [ ] No component-level test of the widget/overlay render paths — the suite runs on the `node`
+- [x] No component-level test of the widget/overlay render paths — the suite runs on the `node`
   environment because jsdom costs ~113s on this `/mnt/c` mount (Phase 2). Pure helpers and both stores
   are tested; the JSX is not. Same standing exception as Phases 5.5–8.
-- [ ] The in-flight-INSERT residual above.
-- [ ] `pomodorosDone` is not rehydrated on relaunch — a restarted app starts the counter fresh even if
+  **Closed:** Covered since Phase 11 by `viewFlows.test.tsx`.
+- [x] The in-flight-INSERT residual above. **Closed:** Fixed in Phase 11 (P0-2).
+- [x] `pomodorosDone` is not rehydrated on relaunch — a restarted app starts the counter fresh even if
   today's block already has completed sessions. The checklist asks only that completed pomodoros
   persist (they do, and the archive reads them); per-block counter rehydration is a Phase 10 candidate.
-- [ ] Pre-existing, outside this diff: `src/stores/rituals.test.ts:362` uses
+  **Closed:** Fixed in Phase 11 (P1-3).
+- [x] Pre-existing, outside this diff: `src/stores/rituals.test.ts:362` uses
   `toISOString().split('T')[0]` as a day key in a fixture — the Phase 3 banned pattern in test code.
   Not user-facing; flagged for the Phase 10 pass.
+  **Closed:** Fixed in Phase 10.
 
 ### Phase 10 — Release *(owner: main session + Haiku sub-agents, verified by Sonnet sub-agent + main session)*
 - [x] Real app icon set — the mark is the app's central motif: a cream 270° progress-ring arc with round caps on the accent-green rounded square. `scripts/generate-icon.py` (PIL, 4× supersampled, deliberately no font dependency) renders `assets/icon.png` (1024²); `tauri icon` regenerates the full set (all PNG sizes + Windows Store logos, `.ico` with 6 embedded sizes, `.icns`). Regeneration proven byte-identical (sha256); the deb's hicolor icons md5-match the set. `public/favicon.svg` is the same geometry as a vector.
 - [x] Keyboard shortcuts — space = start/pause, Esc = exit session. Model below.
 - [x] Empty states for every view — audit found **Archive was the only gap**: a fresh install rendered zeroed headline stats, a dotless calendar and an all-zero histogram — reading as broken, not empty. New `hasAnyRecords()` repo query (the same two sources `dayStatuses` derives from) gates a real empty state ("No recorded days yet" + "Plan today" CTA). Today, Week, Templates, Library, both rails and the music bar were audited and already had real empty states.
 - [x] Manual QA pass on Linux (Chromium + WSLg) — see the QA section. **Windows: not done in this environment** (WSL cannot run Windows binaries); a first-install checklist is provided below for the user's machine.
-- [ ] Tag `v0.1.0`, confirm CI publishes NSIS exe + deb + AppImage — **prepared, deliberately not pushed**: per the user's call this phase lands as a PR and the user pushes the tag after merging. Versions are already aligned (`tauri.conf.json` + `Cargo.toml` = 0.1.0; local artifacts confirmed named `Deep Work_0.1.0_*`). `release.yml` fires on `v*` and publishes a draft release.
+- [x] Tag `v0.1.0`, confirm CI publishes NSIS exe + deb + AppImage — **prepared, deliberately not pushed**: per the user's call this phase lands as a PR and the user pushes the tag after merging. Versions are already aligned (`tauri.conf.json` + `Cargo.toml` = 0.1.0; local artifacts confirmed named `Deep Work_0.1.0_*`). `release.yml` fires on `v*` and publishes a draft release. **Closed:** Done: `v0.1.0` was tagged, and releases have shipped through v0.2.11.
 - [x] Verify installed artifacts launch on Linux — local `pnpm tauri build` produced the deb and AppImage; both smoke-tested (below). **Windows artifact**: built by CI at tag time; install-and-launch on a clean machine is the user's step (checklist below).
 
 #### Keyboard shortcut model
@@ -1794,7 +1812,7 @@ owner of the wall clock, including midnight rollover for Today, rituals, the sid
 
 #### Known limitations, deliberately not fixed
 
-- [ ] **`check-css-classes.mjs` extracts nothing from the array `.filter(Boolean).join(' ')`
+- [x] **`check-css-classes.mjs` extracts nothing from the array `.filter(Boolean).join(' ')`
   idiom.** The checker only recognizes `className="..."`, `className='...'`, and
   `className={\`...\`}`; `className={[...].filter(Boolean).join(' ')}` matches none of its
   extraction regexes, so it silently contributes zero class names to the check — not a partial
@@ -1805,6 +1823,7 @@ owner of the wall clock, including midnight rollover for Today, rituals, the sid
   class used in `src/components/` has no rule in `src/styles/`" — CLAUDE.md), reopened rather than
   closed by the Phase 8 workaround. Fixing the checker to also parse the array-join idiom is
   unstarted work, not scoped to this phase.
+  **Closed:** Fixed in PR #18: the checker now parses array-join and ternary expressions.
 - [x] **`WeekPlanView`'s `anchorMonday` now rolls over at midnight.** Previously seeded once via
   `useState(() => startOfWeek(fromDayKey(useDayStore.getState().currentDay)))` on mount and never
   re-derived, so an app left open across a week-boundary midnight (Sunday night into Monday) kept
