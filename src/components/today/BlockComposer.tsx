@@ -255,9 +255,12 @@ export function BlockComposer({ blockId, startMin: startMinProp, onDone, day: da
       }
     }
 
-    const action = resolveTaskAction(null, draft.important, draft.urgent)
-    let taskId: number | null = null
-    if (action === 'create') {
+    // Planning an existing task links the block to it, never to a duplicate.
+    let taskId: number | null = prefillTask?.id ?? null
+    const action = resolveTaskAction(taskId, draft.important, draft.urgent)
+    if (action === 'edit' && taskId !== null) {
+      await editTask(taskId, { important: draft.important, urgent: draft.urgent })
+    } else if (action === 'create') {
       taskId = await addTask({
         title,
         notes: draft.note,
@@ -283,7 +286,10 @@ export function BlockComposer({ blockId, startMin: startMinProp, onDone, day: da
   }
 
   const handleAddToThisWeek = async () => {
-    await addTask({ title: resolveBlockTitle(draft.title, draft.kind), estimateMin: draft.durationMin })
+    // A task being planned from the week view is already in TODO.
+    if (!prefillTask) {
+      await addTask({ title: resolveBlockTitle(draft.title, draft.kind), estimateMin: draft.durationMin })
+    }
     onDone()
   }
 

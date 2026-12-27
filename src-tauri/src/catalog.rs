@@ -241,7 +241,7 @@ pub async fn search_radio(
         Some("bitrate") => "bitrate",
         _ => "votes",
     };
-    let base = vec![
+    let mut base = vec![
         ("hidebroken", "true".into()),
         ("order", order.into()),
         ("reverse", (order != "name").to_string()),

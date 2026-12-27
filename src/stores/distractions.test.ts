@@ -43,6 +43,16 @@ describe('useDistractionsStore', () => {
     expect(useDistractionsStore.getState().items).toHaveLength(0)
   })
 
+  it('removing an entry while its insert is in flight leaves no row behind', async () => {
+    await useDistractionsStore.getState().hydrate(driver, DAY)
+    const saving = useDistractionsStore.getState().park('Changed my mind')
+    await useDistractionsStore.getState().remove(useDistractionsStore.getState().items[0].id)
+    await saving
+
+    await useDistractionsStore.getState().hydrate(driver, DAY)
+    expect(useDistractionsStore.getState().items).toHaveLength(0)
+  })
+
   it('retains items in memory when driver is null', async () => {
     await useDistractionsStore.getState().hydrate(null, DAY)
     await useDistractionsStore.getState().park('Offline thought')

@@ -3,7 +3,7 @@ import type { SqlDriver } from '../db/driver'
 import type { DayBlock, BlockRepeat, InboxGroup, EnergyLevel } from '../db/types'
 import * as blocksRepo from '../db/repos/blocks'
 import * as tasksRepo from '../db/repos/tasks'
-import { nudge, moveBlockTo as moveBlockToPure, sortBlocks, nextFreeStart, shiftFrom } from '../lib/today'
+import { nudge, moveBlockTo as moveBlockToPure, sortBlocks, nextFreeStart, nextFreeStartWithinDay, shiftFrom } from '../lib/today'
 import { addDays, fromDayKey, toDayKey } from '../lib/time'
 import { useTimerStore, onTimerFocusTick } from './timer'
 import { useTasksStore } from './tasks'
@@ -673,7 +673,7 @@ export const useBlocksStore = create<BlocksState>()((set, get) => {
       const estimateMin = input.estimateMin && input.estimateMin > 0 ? input.estimateMin : 30
       const group: InboxGroup = input.group ?? 'capture'
       const previous = get().blocksByDay[day] ?? []
-      const startMin = nextFreeStart(previous, input.fromMin ?? 9 * 60, estimateMin)
+      const startMin = nextFreeStartWithinDay(previous, input.fromMin ?? 9 * 60, estimateMin)
 
       const localId = nextLocalId--
       const localTaskId = nextLocalId--
@@ -844,7 +844,7 @@ export const useBlocksStore = create<BlocksState>()((set, get) => {
         const t = tasksToImport[i]
         const localId = nextLocalId--
         const durationMin = t.estimateMin ?? 30
-        const startMin = nextFreeStart(scheduled, anchorMin, durationMin)
+        const startMin = nextFreeStartWithinDay(scheduled, anchorMin, durationMin)
         const block: DayBlock = {
           id: localId,
           day,

@@ -13,6 +13,9 @@ interface DistractionsState {
 
 let persistenceDriver: SqlDriver | null = null
 let nextLocalId = -1
+// Entries removed while their INSERT was still in flight; `park` deletes the
+// row once its real id is known.
+const removedWhileSaving = new Set<number>()
 
 export const useDistractionsStore = create<DistractionsState>()((set, get) => ({
   day: null,
@@ -50,20 +53,31 @@ export const useDistractionsStore = create<DistractionsState>()((set, get) => ({
 
     if (!persistenceDriver || !day) return
     try {
-      const realId = await notesRepo.addDistraction(persistenceDriver, { day, text, createdAt })
+      const driver = persistenceDriver
+      const realId = await notesRepo.addDistraction(driver, { day, text, createdAt })
+      if (removedWhileSaving.has(localId)) {
+        await notesRepo.deleteDistraction(driver, realId)
+        return
+      }
       set((s) => ({
         items: s.items.map((item) => (item.id === localId ? { ...item, id: realId } : item)),
       }))
     } catch (err) {
       console.error('Failed to persist distraction:', err)
       set((s) => ({ items: s.items.filter((item) => item.id !== localId) }))
+    } finally {
+      removedWhileSaving.delete(localId)
     }
   },
 
   remove: async (id) => {
     const previous = get().items
     set({ items: previous.filter((item) => item.id !== id) })
-    if (!persistenceDriver || id < 0) return
+    if (!persistenceDriver) return
+    if (id < 0) {
+      removedWhileSaving.add(id)
+      return
+    }
     try {
       await notesRepo.deleteDistraction(persistenceDriver, id)
     } catch (err) {

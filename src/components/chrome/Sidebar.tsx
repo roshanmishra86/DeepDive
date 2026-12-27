@@ -1,11 +1,12 @@
 import { useState, useEffect, type ReactElement } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useAppStore, type View } from '../../stores/app'
 import { useRitualsStore } from '../../stores/rituals'
 import { useDayStore } from '../../stores/day'
 import { useBlocksStore } from '../../stores/blocks'
 import { openDatabase } from '../../db/index'
 import * as archive from '../../db/repos/archive'
-import { toDayKey, fromDayKey, startOfWeek, splitDeepHours, goalProgressPercent } from '../../lib/time'
+import { addDays, toDayKey, fromDayKey, startOfWeek, splitDeepHours, goalProgressPercent } from '../../lib/time'
 import { Clock } from '@phosphor-icons/react/dist/csr/Clock'
 import { CalendarBlank } from '@phosphor-icons/react/dist/csr/CalendarBlank'
 import { Cards } from '@phosphor-icons/react/dist/csr/Cards'
@@ -136,9 +137,25 @@ function RitualChecklist() {
 }
 
 function DeepHoursCard() {
-  const [weekMinutes, setWeekMinutes] = useState<number[]>([0, 0, 0, 0, 0, 0, 0])
+  const [savedMinutes, setSavedMinutes] = useState<number[]>([0, 0, 0, 0, 0, 0, 0])
   const currentDay = useDayStore((s) => s.currentDay)
-  const blocksByDay = useBlocksStore((s) => s.blocksByDay)
+  // Days held by the blocks store are summed from memory, so completing a block
+  // shows up at once. The database is read only when the day changes: blocksByDay
+  // gets a new identity on every focus tick, so it must not drive a query.
+  const liveMinutes = useBlocksStore(
+    useShallow((s) => {
+      const monday = startOfWeek(fromDayKey(currentDay))
+      return Array.from({ length: 7 }, (_, i) => {
+        const day = toDayKey(addDays(monday, i))
+        if (!s.loadedDays.includes(day)) return null
+        return (s.blocksByDay[day] ?? []).reduce(
+          (sum, b) => (b.kind === 'deep' && b.completed ? sum + b.durationMin : sum),
+          0
+        )
+      })
+    })
+  )
+  const weekMinutes = savedMinutes.map((saved, i) => liveMinutes[i] ?? saved)
   const weeklyGoalMin = useAppStore((s) => s.weeklyGoalMin)
 
   useEffect(() => {
@@ -152,7 +169,7 @@ function DeepHoursCard() {
         const monday = toDayKey(startOfWeek(fromDayKey(currentDay)))
         const minutes = await archive.deepMinutesByWeekday(driver, monday)
         if (mounted) {
-          setWeekMinutes(minutes)
+          setSavedMinutes(minutes)
         }
       } catch (err) {
         console.error('Failed to load deep hours:', err)
@@ -161,7 +178,7 @@ function DeepHoursCard() {
     return () => {
       mounted = false
     }
-  }, [currentDay, blocksByDay])
+  }, [currentDay])
 
   // Compute total hours and bar heights as percentages
   const totalMinutes = weekMinutes.reduce((sum, m) => sum + m, 0)

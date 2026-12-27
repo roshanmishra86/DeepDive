@@ -126,6 +126,25 @@ describe('BlockComposer flows', () => {
     expect(rows[0].start_min).toBe(START_MIN)
   })
 
+  it('planning an existing task links the block to it, keeps its flags, and creates no duplicate', async () => {
+    const taskId = await useTasksStore.getState().addTask({
+      title: 'Ship the release', important: true, urgent: false, estimateMin: 60,
+    })
+    const onDone = vi.fn()
+    render(<BlockComposer blockId={null} startMin={START_MIN} initialTaskId={taskId} onDone={onDone} />)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    })
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+
+    const blocks = await driver.select<{ task_id: number | null }>('SELECT task_id FROM day_block WHERE day = ?', [DAY])
+    expect(blocks).toEqual([{ task_id: taskId }])
+    const tasks = await driver.select<{ id: number; important: number; urgent: number }>(
+      'SELECT id, important, urgent FROM task WHERE title = ?', ['Ship the release']
+    )
+    expect(tasks).toEqual([{ id: taskId, important: 1, urgent: 0 }])
+  })
+
   it('edit flow: the title field shows the block title; saving a change persists it', async () => {
     const blockId = await useBlocksStore.getState().addBlock(DAY, {
       title: 'Original title',
