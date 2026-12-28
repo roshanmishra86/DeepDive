@@ -1,25 +1,29 @@
-## What’s new in v0.2.11
+## What’s new in v0.2.12
 
-### Completed Work Screen
-- Added a dedicated **Completed Work** screen accessible directly from the sidebar.
-- Features a clean, unified list view of all completed tasks across Today, Week, and the TODO backlog.
-- Displays prominent completion timestamps (e.g. *Completed Today at 3:45 PM*), task details (priority, deadline, estimate, tags, energy level, subtask progress), and collapsible notes/subtask previews.
-- Interactive controls to restore any completed task back to active work with a single click, view/edit plans in the right rail, or permanently delete items.
-- Built-in search by task title, notes, and tags, alongside sorting by completion date, title, and priority.
+This release simplifies the interface and fixes problems with planning, saving and sound search.
 
-### Week Plan & TODO Integration
-- Added **Import from TODO** and **Export to TODO** buttons directly adjacent to "Edit priorities" in Weekly Priorities.
-- Interactive multi-select modals to easily move backlog items into weekly target days or return priorities back to the general backlog.
-- Added quick "Export to TODO" actions in the weekly priority menu and block composer.
+### A simpler layout
+- Today's four stat cards are now a single summary line, with **Import from TODO** alongside it.
+- Completed tasks now live only in **Completed Work**. The Completed tab in TODO and the completed tasks section in Archive are gone.
+- Removed the Weekly Insights card from Week, and the stats and "Recently used" sections from Templates.
+- Removed the Timer style and Repeat badge settings.
 
-### Automatic Week-Start Rollover Alert Dialogue
-- At the start of a week, automatically prompts the user with an alert dialogue: *"Should previous week unfinished work be imported to the current week?"*.
-- Itemizes incomplete blocks and priorities from the prior week with one-click migration into the new week.
-- Provides a clean dismissal with persistent manual import badge for flexible planning.
+### Planning fixes
+- Tasks captured in the Inbox or imported from TODO now go into the next free time instead of 12:00 AM.
+- Planning a block from a weekly priority now links the block to that task and keeps its Important and Urgent flags.
+- Reordering weekly priorities no longer changes the order of unrelated TODO items. The arrows are disabled where day or priority already sets the order.
+- Notes in Completed Work now show as normal text, and TODO search no longer matches hidden formatting data.
 
-### Cross-App Completion Synchronization
-- Marking tasks or linked day blocks complete in Today, Week, or TODO instantly synchronizes completion status and timestamps across all views.
+### More reliable saving
+- Distractions you log during a session are now saved and still there after a restart.
+- Reordering blocks and applying or saving templates now either finishes completely or changes nothing.
+- Focus time is saved every 30 seconds, when focus stops and when you quit, instead of every second.
+
+### Sound
+- Fixed radio search paging, and improved how Archive and radio searches handle errors.
+- Fixed cases where the wrong track could start playing, and problems with looping and removing tracks in the queue.
+- Links to private or local IPv6 addresses are now blocked, as IPv4 ones already were.
 
 ## Notes
 
-Existing planner data, tasks, templates, rituals, notes, timer state, archive, and sound-library behavior remain fully compatible with this release.
+This release does not change the database format. Your existing planner data, tasks, templates, notes and sound library carry over.
