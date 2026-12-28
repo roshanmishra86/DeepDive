@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import type { DayBlock, Task } from '../../db/types'
+import { createTestDb } from '../nodeDriver'
 import { useTasksStore } from '../../stores/tasks'
 import { useBlocksStore } from '../../stores/blocks'
 import { useDayStore } from '../../stores/day'
@@ -189,5 +190,34 @@ describe('WeekPlan Import/Export and Rollover flows', () => {
     })
 
     expect(screen.getByText('Unfinished Work from Previous Week')).toBeDefined()
+  })
+
+  it('reorders priorities only among peers and leaves other TODO tasks in place', async () => {
+    const { driver } = createTestDb()
+    await useTasksStore.getState().hydrate(driver)
+    const add = (title: string, patch: Partial<Task> = {}) =>
+      useTasksStore.getState().addTask({ title, priority: 'high', ...patch })
+    const weekly = { dueAt: '2026-08-12T12:00:00.000Z' }
+    await add('Backlog 1')
+    await add('Weekly A', weekly)
+    await add('Backlog 2')
+    await add('Weekly B', weekly)
+    await add('Weekly low', { ...weekly, priority: 'low' })
+    const savedOrder = async () =>
+      (await driver.select<{ title: string }>('SELECT title FROM task ORDER BY sort, id')).map((row) => row.title)
+    expect(await savedOrder()).toEqual(['Backlog 1', 'Weekly A', 'Backlog 2', 'Weekly B', 'Weekly low'])
+
+    render(<WeekPlanView />)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit priorities' }))
+    const buttons = (name: string) => screen.getAllByRole('button', { name }) as HTMLButtonElement[]
+    // Weekly B cannot move below a lower-priority task: that click would do nothing.
+    expect(buttons('Move up').map((b) => b.disabled)).toEqual([true, false, true])
+    expect(buttons('Move down').map((b) => b.disabled)).toEqual([false, true, true])
+
+    await act(async () => {
+      fireEvent.click(buttons('Move up')[1])
+    })
+    expect(await savedOrder()).toEqual(['Backlog 1', 'Weekly B', 'Weekly A', 'Backlog 2', 'Weekly low'])
+    await useTasksStore.getState().hydrate(null)
   })
 })

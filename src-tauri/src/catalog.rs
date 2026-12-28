@@ -140,7 +140,14 @@ fn safe_remote_url(raw: &str, allow_http: bool) -> Option<String> {
     if host == "localhost" || host.ends_with(".localhost") {
         return None;
     }
-    if let Ok(ip) = host.parse::<IpAddr>() {
+    // host_str() keeps the brackets around IPv6 literals; IpAddr rejects them.
+    let ip_literal = host
+        .strip_prefix('[')
+        .and_then(|h| h.strip_suffix(']'))
+        .unwrap_or(&host);
+    if let Ok(ip) = ip_literal.parse::<IpAddr>() {
+        // Judge IPv4-mapped IPv6 (::ffff:127.0.0.1) by its IPv4 address.
+        let ip = ip.to_canonical();
         if ip.is_loopback() || ip.is_unspecified() || ip.is_multicast() {
             return None;
         }
@@ -557,6 +564,10 @@ mod tests {
             "http://localhost/a",
             "http://127.0.0.1/a",
             "http://10.0.0.2/a",
+            "http://[::1]/a",
+            "http://[::]/a",
+            "http://[::ffff:127.0.0.1]/a",
+            "http://[::ffff:10.0.0.2]/a",
             "http://[fc00::1]/a",
             "http://[fe80::1]/a",
             "https://u:p@example.com/a",
@@ -568,6 +579,7 @@ mod tests {
     fn accepts_public_streams() {
         assert!(safe_remote_url("https://radio.example.org/live.mp3", true).is_some());
         assert!(safe_remote_url("http://radio.example.org/live.ogg", true).is_some());
+        assert!(safe_remote_url("http://[2606:4700::1111]/live.mp3", true).is_some());
     }
     #[test]
     fn recognizes_only_supported_rights() {
